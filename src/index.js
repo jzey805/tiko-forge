@@ -2,9 +2,9 @@ import Resolver from '@forge/resolver';
 import api, { route } from '@forge/api';
 import * as F from './lib/flow.js';
 import { deps, store, appAccountId, adfToText } from './lib/forge-deps.js';
-import { TRADES } from './lib/classify.js';
+import { TEAMS } from './lib/classify.js';
 import { kvs } from '@forge/kvs';
-import { SAMPLE_REQUESTS } from './lib/samples.js';
+import { SAMPLE_PACKS, ALL_SAMPLES } from './lib/samples.js';
 
 // ---------------- product event triggers ----------------
 
@@ -71,7 +71,8 @@ function publicTicket(t, viewerId) {
     stage: t.stage,
     stageLabel: F.STAGES[t.stage],
     triage: t.triage,
-    tradeLabel: (TRADES[t.triage?.trade] || TRADES.other).label,
+    teamLabel: (TEAMS[t.triage?.team] || TEAMS.general).label,
+    category: t.triage?.category || '',
     technician: t.technician,
     attempts: t.attempts,
     createdAt: t.createdAt,
@@ -119,16 +120,16 @@ resolver.define('getSetup', wrap(async () => {
   const settings = { ...F.DEFAULT_SETTINGS, ...((await store.getSettings()) || {}) };
   const res = await api.asUser().requestJira(route`/rest/servicedeskapi/servicedesk?limit=50`, { headers: { Accept: 'application/json' } });
   const desks = res.ok ? ((await res.json()).values || []).map((d) => ({ id: d.id, projectKey: d.projectKey, name: d.projectName })) : [];
-  return { settings, desks, trades: Object.entries(TRADES).map(([value, t]) => ({ value, label: t.label })) };
+  return { settings, desks, teams: Object.entries(TEAMS).map(([value, t]) => ({ value, label: t.label })), packs: Object.entries(SAMPLE_PACKS).map(([value, p]) => ({ value, label: p.label, count: p.requests.length })) };
 }));
 
 resolver.define('saveSettings', wrap(async (req) => {
   const p = req.payload || {};
   const current = { ...F.DEFAULT_SETTINGS, ...((await store.getSettings()) || {}) };
   const technicians = {};
-  for (const [trade, accountId] of Object.entries(p.technicians || {})) {
-    if (!TRADES[trade] || !accountId) continue;
-    technicians[trade] = { accountId, displayName: (await displayName(accountId)) || 'Technician' };
+  for (const [team, accountId] of Object.entries(p.technicians || {})) {
+    if (!TEAMS[team] || !accountId) continue;
+    technicians[team] = { accountId, displayName: (await displayName(accountId)) || 'Assignee' };
   }
   const next = {
     ...current,
@@ -143,7 +144,7 @@ resolver.define('saveSettings', wrap(async (req) => {
   return next;
 }));
 
-// Pick a request type a resident can use with one sentence: only summary/description required.
+// Pick a request type an employee can use with one sentence: only summary/description required.
 // Prefers maintenance/repair types; skips form-heavy ones (the stock Facilities form has 5 required fields).
 async function findDeskAndType(projectKey) {
   const cached = await kvs.get(`meta:deskType:${projectKey}`);
@@ -187,29 +188,38 @@ async function createRequest(desk, type, summary, description) {
 // One click for single-person test sites (judges): you are every technician and the manager.
 resolver.define('assignAllToMe', wrap(async (req) => {
   const current = { ...F.DEFAULT_SETTINGS, ...((await store.getSettings()) || {}) };
-  const me = { accountId: req.context.accountId, displayName: (await displayName(req.context.accountId)) || 'Technician' };
-  const technicians = Object.fromEntries(Object.keys(TRADES).map((t) => [t, me]));
+  const me = { accountId: req.context.accountId, displayName: (await displayName(req.context.accountId)) || 'Assignee' };
+  const technicians = Object.fromEntries(Object.keys(TEAMS).map((t) => [t, me]));
   const next = { ...current, technicians, managerAccountId: me.accountId };
   await store.saveSettings(next);
   return next;
 }));
 
-// One click for judges: fill the chosen service project with synthetic residents' requests.
-resolver.define('createSamples', wrap(async () => {
+// One click for judges: fill the chosen service project with synthetic employee requests (by department).
+resolver.define('createSamples', wrap(async (req) => {
   const settings = (await store.getSettings()) || {};
   if (!settings.projectKey) throw new F.FlowError('Pick your service project in Settings first.');
+  const packs = (req.payload?.packs || []).filter((k) => SAMPLE_PACKS[k]);
+  const samples = packs.length ? packs.flatMap((k) => SAMPLE_PACKS[k].requests) : ALL_SAMPLES;
   const { desk, type } = await findDeskAndType(settings.projectKey);
   const created = [];
   const failed = [];
-  for (const s of SAMPLE_REQUESTS) {
+  for (const s of samples) {
     try {
-      created.push(await createRequest(desk, type, s.summary, `${s.description}\n\n(Synthetic demo data — Maple Court is a fictional building.)`));
+      created.push(await createRequest(desk, type, s.summary, `${s.description}\n\n(Synthetic demo data — Maple & Co. is a fictional company.)`));
     } catch (e) {
       failed.push(e.message);
     }
   }
   if (!created.length) throw new F.FlowError(failed[0] || 'No requests were created.');
   return { created, requestType: type.name, failed: failed.length };
+}));
+
+// Start over: forget every tracked request (Jira issues stay as they are). Handy before a demo.
+resolver.define('clearTracked', wrap(async () => {
+  const all = await store.listTickets();
+  for (const t of all) await store.deleteTicket(t.key);
+  return { cleared: all.length };
 }));
 
 resolver.define('runRemindersNow', wrap(async () => F.runReminders(deps('app'), { force: true })));
@@ -223,13 +233,13 @@ function input(payload, name) {
 }
 
 function line(t) {
-  const tr = (TRADES[t.triage?.trade] || TRADES.other).label;
-  return `${t.key} · ${tr} · ${t.triage?.urgency} · ${F.STAGES[t.stage]} · visit ${t.attempts}${t.technician?.displayName ? ` · ${t.technician.displayName}` : ''} · "${(t.text || '').split('\n')[0].slice(0, 80)}"`;
+  const tr = (TEAMS[t.triage?.team] || TEAMS.general).label;
+  return `${t.key} · ${tr}${t.triage?.category ? ` / ${t.triage.category}` : ''} · ${t.triage?.urgency} · ${F.STAGES[t.stage]} · visit ${t.attempts}${t.technician?.displayName ? ` · ${t.technician.displayName}` : ''} · "${(t.text || '').split('\n')[0].slice(0, 80)}"`;
 }
 
 export async function actionReportRepair(payload) {
   const sentence = String(input(payload, 'message') || '').trim();
-  if (!sentence) return 'Please tell me what needs fixing, in one sentence.';
+  if (!sentence) return 'Please tell me what you need, in one sentence.';
   const settings = (await store.getSettings()) || {};
   if (!settings.projectKey) return 'Xiaolin is not set up yet: an admin needs to choose the service project on the Xiaolin page.';
   let issueKey;
@@ -241,10 +251,10 @@ export async function actionReportRepair(payload) {
   }
   for (let i = 0; i < 12; i += 1) {
     const t = await store.getTicket(issueKey);
-    if (t) return `Filed ${issueKey}. ${line(t)}. The resident will be asked to confirm before it closes.`;
+    if (t) return `Filed ${issueKey}. ${line(t)}. The requester will be asked to confirm before it closes.`;
     await new Promise((r) => setTimeout(r, 500));
   }
-  return `Filed ${issueKey}. Xiaolin is triaging it now; the resident will be asked to confirm before it closes.`;
+  return `Filed ${issueKey}. Xiaolin is routing it now; the requester will be asked to confirm before it closes.`;
 }
 
 export async function actionListRepairs(payload) {
@@ -259,7 +269,7 @@ export async function actionListRepairs(payload) {
   }[filter] || ((t) => F.OPEN_STAGES.includes(t.stage));
   const rows = all.filter(pick).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, 25);
   const m = F.metrics(all);
-  const head = `Verified by residents: ${m.verifiedByResident} of ${m.technicianSaidFixed} jobs technicians marked fixed${m.verifiedRate != null ? ` (${m.verifiedRate}%)` : ''}. Reopened: ${m.reopened}. Waiting for residents: ${m.waitingForResident}.`;
+  const head = `Confirmed by requesters: ${m.verifiedByResident} of ${m.technicianSaidFixed} requests marked done${m.verifiedRate != null ? ` (${m.verifiedRate}%)` : ''}. Reopened: ${m.reopened}. Waiting for requesters: ${m.waitingForResident}.`;
   return rows.length ? `${head}\n${rows.map(line).join('\n')}` : `${head}\nNo ${filter} repairs.`;
 }
 

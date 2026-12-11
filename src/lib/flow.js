@@ -1,24 +1,24 @@
-// The repair lifecycle. Pure logic: every side effect goes through `deps`, so it can be tested
-// without Jira. The rule the whole app is built around: the technician can say "fixed",
-// but only the resident can close the job.
+// The request lifecycle. Pure logic: every side effect goes through `deps`, so it can be tested
+// without Jira. The rule the whole app is built around: whoever handles a request can say "done",
+// but only the person who asked can close it.
 import { classify, interpretReply } from './classify.js';
 import * as M from './messages.js';
 
 export const STAGES = {
   dispatched: 'Dispatched',
-  needs_help: 'Technician needs help',
-  awaiting_resident: 'Waiting for resident',
-  reopened: 'Reopened by resident',
-  verified: 'Verified by resident',
+  needs_help: 'Assignee needs help',
+  awaiting_resident: 'Waiting for requester',
+  reopened: 'Reopened by requester',
+  verified: 'Confirmed by requester',
   closed_unconfirmed: 'Closed, not confirmed',
-  not_repair: 'Not a repair',
+  not_repair: 'Not a request',
 };
 
 export const OPEN_STAGES = ['dispatched', 'needs_help', 'reopened'];
 
 export const DEFAULT_SETTINGS = {
   projectKey: '',
-  technicians: {}, // trade -> { accountId, displayName }
+  technicians: {}, // team -> { accountId, displayName }
   managerAccountId: null,
   reminderHours: 24,
   maxReminders: 2,
@@ -32,8 +32,8 @@ async function settingsOf(deps) {
   return { ...DEFAULT_SETTINGS, ...((await deps.store.getSettings()) || {}) };
 }
 
-function pickTechnician(settings, trade) {
-  return settings.technicians?.[trade] || settings.technicians?.other || null;
+function pickTechnician(settings, team) {
+  return settings.technicians?.[team] || settings.technicians?.general || null;
 }
 
 async function safe(fn) {
@@ -70,31 +70,31 @@ export async function triageIssue(deps, issueKey, { force = false } = {}) {
     triage,
     attempts: 1,
     remindersSent: 0,
-    history: [event(deps, 'reported', issue.reporterName || 'resident', text.slice(0, 200))],
+    history: [event(deps, 'reported', issue.reporterName || 'requester', text.slice(0, 200))],
   };
 
-  if (!triage.isRepair) {
+  if (!triage.isRequest) {
     ticket.stage = 'not_repair';
     ticket.technician = null;
     ticket.history.push(event(deps, 'not_repair', 'xiaolin', triage.reason));
     await safe(() => deps.jira.internalComment(issue.key, M.internalTriage(triage)));
-    await safe(() => deps.jira.publicComment(issue.key, M.notARepair(triage)));
+    await safe(() => deps.jira.publicComment(issue.key, M.notARequest(triage)));
     if (settings.managerAccountId) await safe(() => deps.jira.assign(issue.key, settings.managerAccountId));
     await deps.store.saveTicket(ticket);
     return ticket;
   }
 
-  const tech = pickTechnician(settings, triage.trade);
+  const tech = pickTechnician(settings, triage.team);
   ticket.stage = 'dispatched';
   ticket.technician = tech;
-  ticket.history.push(event(deps, 'triaged', 'xiaolin', `${triage.trade} · ${triage.urgency} · ${triage.source}`));
+  ticket.history.push(event(deps, 'triaged', 'xiaolin', `${triage.team} · ${triage.category} · ${triage.urgency} · ${triage.source}`));
   if (tech?.accountId) {
     await safe(() => deps.jira.assign(issue.key, tech.accountId));
     ticket.history.push(event(deps, 'dispatched', 'xiaolin', tech.displayName || tech.accountId));
   }
-  await safe(() => deps.jira.addLabels(issue.key, ['xiaolin', `xl-${triage.trade}`, `xl-${triage.urgency}`]));
+  await safe(() => deps.jira.addLabels(issue.key, ['xiaolin', `xl-${triage.team}`, `xl-${triage.urgency}`]));
   await safe(() => deps.jira.internalComment(issue.key, M.internalTriage(triage)));
-  const noted = M.noted({ key: issue.key, trade: triage.trade, urgency: triage.urgency, technicianName: tech?.displayName, language: triage.language });
+  const noted = M.noted({ key: issue.key, team: triage.team, category: triage.category, urgency: triage.urgency, assigneeName: tech?.displayName, language: triage.language });
   const notice = triage.urgency === 'emergency' ? `\n\n${M.emergencyNotice(triage.language)}` : '';
   await safe(() => deps.jira.publicComment(issue.key, noted + notice));
   await deps.store.saveTicket(ticket);
@@ -111,16 +111,16 @@ export class FlowError extends Error {}
 export async function markFixed(deps, issueKey, actor = {}) {
   const ticket = requireTicket(await deps.store.getTicket(issueKey), issueKey);
   if (!OPEN_STAGES.includes(ticket.stage)) {
-    throw new FlowError(`${issueKey} is "${STAGES[ticket.stage]}", so it can't be marked fixed now.`);
+    throw new FlowError(`${issueKey} is "${STAGES[ticket.stage]}", so it can't be marked done now.`);
   }
   ticket.stage = 'awaiting_resident';
   ticket.fixedAt = deps.now().toISOString();
   ticket.lastNudgeAt = ticket.fixedAt;
   ticket.remindersSent = 0;
-  ticket.history.push(event(deps, 'technician_fixed', actor.name || 'technician'));
+  ticket.history.push(event(deps, 'technician_fixed', actor.name || 'assignee'));
   await safe(() => deps.jira.transitionTo(issueKey, 'waiting'));
   await safe(() =>
-    deps.jira.publicComment(issueKey, M.askResident({ key: issueKey, technicianName: ticket.technician?.displayName || actor.name, attempt: ticket.attempts, language: ticket.triage.language })),
+    deps.jira.publicComment(issueKey, M.askRequester({ key: issueKey, assigneeName: ticket.technician?.displayName || actor.name, attempt: ticket.attempts, language: ticket.triage.language })),
   );
   await deps.store.saveTicket(ticket);
   return ticket;
@@ -134,19 +134,19 @@ export async function needHelp(deps, issueKey, actor = {}, note = '') {
   const settings = await settingsOf(deps);
   ticket.stage = 'needs_help';
   if (ticket.triage.urgency === 'routine') ticket.triage.urgency = 'urgent';
-  ticket.history.push(event(deps, 'needs_help', actor.name || 'technician', note));
+  ticket.history.push(event(deps, 'needs_help', actor.name || 'assignee', note));
   await safe(() => deps.jira.addLabels(issueKey, ['xl-needs-help']));
-  await safe(() => deps.jira.internalComment(issueKey, M.internalNeedHelp({ technicianName: actor.name || ticket.technician?.displayName, note })));
+  await safe(() => deps.jira.internalComment(issueKey, M.internalNeedHelp({ assigneeName: actor.name || ticket.technician?.displayName, note })));
   if (settings.managerAccountId) await safe(() => deps.jira.assign(issueKey, settings.managerAccountId));
   await deps.store.saveTicket(ticket);
   return ticket;
 }
 
-// The resident's answer. `actorId` must be the person who reported it.
+// The requester's answer. `actorId` must be the person who reported it.
 export async function residentAnswer(deps, issueKey, { actorId, fixed, note = '', via = 'portal' }) {
   const ticket = requireTicket(await deps.store.getTicket(issueKey), issueKey);
   if (ticket.reporterId && actorId !== ticket.reporterId) {
-    throw new FlowError('Only the resident who reported this can confirm it.');
+    throw new FlowError('Only the person who raised this request can confirm it.');
   }
   const canAnswer = ticket.stage === 'awaiting_resident' || (ticket.stage === 'closed_unconfirmed' && !fixed);
   if (!canAnswer) {
@@ -156,7 +156,7 @@ export async function residentAnswer(deps, issueKey, { actorId, fixed, note = ''
   if (fixed) {
     ticket.stage = 'verified';
     ticket.verifiedAt = deps.now().toISOString();
-    ticket.history.push(event(deps, 'resident_verified', ticket.reporterName || 'resident', note || via));
+    ticket.history.push(event(deps, 'resident_verified', ticket.reporterName || 'requester', note || via));
     await safe(() => deps.jira.transitionTo(issueKey, 'done'));
     await safe(() => deps.jira.publicComment(issueKey, M.thanksVerified({ key: issueKey, language })));
   } else {
@@ -165,20 +165,20 @@ export async function residentAnswer(deps, issueKey, { actorId, fixed, note = ''
     ticket.stage = 'reopened';
     ticket.fixedAt = null;
     ticket.remindersSent = 0;
-    const tech = ticket.technician || pickTechnician(settings, ticket.triage.trade);
+    const tech = ticket.technician || pickTechnician(settings, ticket.triage.team);
     ticket.technician = tech;
-    ticket.history.push(event(deps, 'resident_reopened', ticket.reporterName || 'resident', note || via));
+    ticket.history.push(event(deps, 'resident_reopened', ticket.reporterName || 'requester', note || via));
     await safe(() => deps.jira.transitionTo(issueKey, 'open'));
     if (tech?.accountId) await safe(() => deps.jira.assign(issueKey, tech.accountId));
     await safe(() => deps.jira.addLabels(issueKey, ['xl-reopened']));
-    if (note) await safe(() => deps.jira.internalComment(issueKey, `Resident says it is still broken: "${note}"`));
-    await safe(() => deps.jira.publicComment(issueKey, M.reopened({ key: issueKey, attempt: ticket.attempts, technicianName: tech?.displayName, language })));
+    if (note) await safe(() => deps.jira.internalComment(issueKey, `Requester says it is not sorted yet: "${note}"`));
+    await safe(() => deps.jira.publicComment(issueKey, M.reopened({ key: issueKey, attempt: ticket.attempts, assigneeName: tech?.displayName, language })));
   }
   await deps.store.saveTicket(ticket);
   return ticket;
 }
 
-// A comment arrived on the issue. If it's the resident answering our question, act on it.
+// A comment arrived on the issue. If it's the requester answering our question, act on it.
 export async function handleComment(deps, issueKey, comment) {
   const text = (comment.text || '').trim();
   if (!text) return { ignored: 'empty' };
@@ -187,7 +187,7 @@ export async function handleComment(deps, issueKey, comment) {
   }
   const ticket = await deps.store.getTicket(issueKey);
   if (!ticket) return { ignored: 'not tracked' };
-  if (ticket.reporterId && comment.authorId !== ticket.reporterId) return { ignored: 'not the resident' };
+  if (ticket.reporterId && comment.authorId !== ticket.reporterId) return { ignored: 'not the requester' };
   if (!['awaiting_resident', 'closed_unconfirmed'].includes(ticket.stage)) return { ignored: `stage ${ticket.stage}` };
 
   const verdict = await interpretReply(text, deps.llmChat);
@@ -199,16 +199,16 @@ export async function handleComment(deps, issueKey, comment) {
   return { verdict };
 }
 
-// Manager or agent sends a job back out (e.g. resident phoned).
+// Manager or agent sends a job back out (e.g. the requester phoned).
 export async function redispatch(deps, issueKey, actor = {}, reason = '') {
   const ticket = requireTicket(await deps.store.getTicket(issueKey), issueKey);
-  if (ticket.stage === 'not_repair') throw new FlowError(`${issueKey} was not triaged as a repair.`);
+  if (ticket.stage === 'not_repair') throw new FlowError(`${issueKey} was not triaged as a request.`);
   const settings = await settingsOf(deps);
   if (['awaiting_resident', 'verified', 'closed_unconfirmed'].includes(ticket.stage)) ticket.attempts += 1;
   ticket.stage = 'reopened';
   ticket.fixedAt = null;
   ticket.remindersSent = 0;
-  const tech = ticket.technician || pickTechnician(settings, ticket.triage.trade);
+  const tech = ticket.technician || pickTechnician(settings, ticket.triage.team);
   ticket.technician = tech;
   ticket.history.push(event(deps, 'redispatched', actor.name || 'manager', reason));
   await safe(() => deps.jira.transitionTo(issueKey, 'open'));
@@ -227,7 +227,7 @@ export async function setTechnicianForTicket(deps, issueKey, tech, actor = {}) {
   return ticket;
 }
 
-// Scheduled: nudge residents who haven't answered; after maxReminders, close as "not confirmed".
+// Scheduled: nudge requesters who haven't answered; after maxReminders, close as "not confirmed".
 export async function runReminders(deps, { force = false } = {}) {
   const settings = await settingsOf(deps);
   const tickets = await deps.store.listTickets();
@@ -261,7 +261,7 @@ function hoursBetween(a, b) {
   return (new Date(b).getTime() - new Date(a).getTime()) / 3600000;
 }
 
-// The numbers a building manager actually needs: how many "fixed" jobs were really fixed.
+// The numbers a service desk lead actually needs: how many "done" requests were really done.
 export function metrics(tickets) {
   const repairs = tickets.filter((t) => t.stage !== 'not_repair');
   const techSaidFixed = repairs.filter((t) => t.history.some((h) => h.type === 'technician_fixed'));
@@ -273,12 +273,12 @@ export function metrics(tickets) {
   const waiting = repairs.filter((t) => t.stage === 'awaiting_resident');
   const times = verified.filter((t) => t.verifiedAt && t.createdAt).map((t) => hoursBetween(t.createdAt, t.verifiedAt));
   const pct = (a, b) => (b ? Math.round((a / b) * 100) : null);
-  const byTrade = {};
+  const byTeam = {};
   for (const t of repairs) {
-    const k = t.triage.trade;
-    byTrade[k] = byTrade[k] || { total: 0, reopened: 0 };
-    byTrade[k].total += 1;
-    if (t.attempts > 1) byTrade[k].reopened += 1;
+    const k = t.triage.team || t.triage.trade || 'general';
+    byTeam[k] = byTeam[k] || { total: 0, reopened: 0 };
+    byTeam[k].total += 1;
+    if (t.attempts > 1) byTeam[k].reopened += 1;
   }
   return {
     reported: repairs.length,
@@ -292,6 +292,6 @@ export function metrics(tickets) {
     firstTimeFixRate: pct(firstTime.length, verified.length),
     medianHoursToVerified: times.length ? Math.round(times.sort((a, b) => a - b)[Math.floor(times.length / 2)] * 10) / 10 : null,
     emergencies: repairs.filter((t) => t.triage.urgency === 'emergency').length,
-    byTrade,
+    byTeam,
   };
 }

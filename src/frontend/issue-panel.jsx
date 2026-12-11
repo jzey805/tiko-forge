@@ -1,4 +1,4 @@
-// Technician / agent view inside the Jira issue: what Xiaolin understood, and two big buttons.
+// Assignee view inside the Jira issue: what Xiaolin understood, and two big buttons.
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, { Box, Stack, Inline, Text, Heading, Button, SectionMessage, Spinner, TextArea, Label, List, ListItem, xcss } from '@forge/react';
 import { invoke } from '@forge/bridge';
@@ -32,7 +32,7 @@ function App() {
     return (
       <Stack space="space.100">
         {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
-        <Text>Xiaolin hasn't read this request yet. New requests in your Xiaolin project are triaged automatically.</Text>
+        <Text>Xiaolin hasn't read this request yet. New requests in your Xiaolin project are routed automatically.</Text>
         <Button appearance="primary" isDisabled={busy} onClick={() => call('triageNow')}>Triage now</Button>
       </Stack>
     );
@@ -54,23 +54,23 @@ function App() {
         <Stack space="space.075">
           <Heading size="xsmall">What Xiaolin understood</Heading>
           <Text>{t.summaryEn || ticket.text}</Text>
-          <Text>Trade: {ticket.tradeLabel} · Location: {t.location || 'not given'} · Language: {t.language}</Text>
+          <Text>Team: {ticket.teamLabel} · {ticket.category} · Location: {t.location || 'not given'} · Language: {t.language}</Text>
           <Text>Why: {t.reason}</Text>
           <Text>Confidence {Math.round((t.confidence || 0) * 100)}% · {t.source === 'llm' ? 'Forge LLM' : 'keyword rules'}</Text>
-          <Text>Technician: {ticket.technician?.displayName || 'not assigned — set one in Xiaolin settings'}</Text>
+          <Text>Assignee: {ticket.technician?.displayName || 'not assigned — set one in Xiaolin settings'}</Text>
         </Stack>
       </Box>
 
       {open && !helpOpen && (
         <Inline space="space.100">
-          <Button appearance="primary" isDisabled={busy} onClick={() => call('markFixed')}>Fixed it</Button>
+          <Button appearance="primary" isDisabled={busy} onClick={() => call('markFixed')}>Done</Button>
           <Button appearance="warning" isDisabled={busy} onClick={() => setHelpOpen(true)}>Need help</Button>
         </Inline>
       )}
       {open && helpOpen && (
         <Stack space="space.100">
           <Label labelFor="note">What do you need?</Label>
-          <TextArea id="note" placeholder="e.g. need a second person, part on order" onChange={(e) => setNote(e.target.value)} />
+          <TextArea id="note" placeholder="e.g. waiting on a part, need approval from finance" onChange={(e) => setNote(e.target.value)} />
           <Inline space="space.100">
             <Button appearance="warning" isDisabled={busy} onClick={async () => { await call('needHelp', { note }); setHelpOpen(false); }}>Ask for help</Button>
             <Button appearance="subtle" onClick={() => setHelpOpen(false)}>Cancel</Button>
@@ -78,18 +78,18 @@ function App() {
         </Stack>
       )}
       {ticket.stage === 'awaiting_resident' && (
-        <SectionMessage appearance="information" title="Waiting for the resident">
-          <Text>You said it's fixed. It closes only when the resident confirms — agents don't grade their own homework. If they say it's still broken, it comes straight back to you.</Text>
+        <SectionMessage appearance="information" title="Waiting for the requester">
+          <Text>You said it's done. It closes only when the requester confirms — agents (human or AI) don't grade their own homework. If they say it's not sorted, it comes straight back to you.</Text>
         </SectionMessage>
       )}
       {ticket.stage === 'verified' && (
-        <SectionMessage appearance="success" title="Confirmed by the resident">
-          <Text>{ticket.reporterName || 'The resident'} confirmed it's fixed{ticket.verifiedAt ? ` on ${when(ticket.verifiedAt)}` : ''}.</Text>
+        <SectionMessage appearance="success" title="Confirmed by the requester">
+          <Text>{ticket.reporterName || 'The requester'} confirmed it's done{ticket.verifiedAt ? ` on ${when(ticket.verifiedAt)}` : ''}.</Text>
         </SectionMessage>
       )}
       {ticket.stage === 'closed_unconfirmed' && (
         <SectionMessage appearance="warning" title="Closed without confirmation">
-          <Text>The resident didn't answer after {ticket.remindersSent} reminders. It counts separately from verified fixes.</Text>
+          <Text>The requester didn't answer after {ticket.remindersSent} reminders. It counts separately from confirmed requests.</Text>
           <Button isDisabled={busy} onClick={() => call('redispatch', { reason: 'Manager reopened unconfirmed job' })}>Send back out</Button>
         </SectionMessage>
       )}

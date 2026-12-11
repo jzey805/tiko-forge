@@ -32,7 +32,7 @@ modules:
       resolver:
         function: ui-resolver
       render: native
-      title: Is it fixed?
+      title: Is it done?
   jira:globalPage:
     - key: xiaolin-dashboard
       resource: dashboard
@@ -44,32 +44,28 @@ modules:
   rovo:agent:
     - key: xiaolin-agent
       name: Xiaolin
-      description: Building maintenance helper. Files repair requests from one
-        sentence, tracks them, and only closes a job when the resident confirms
-        it is fixed.
+      description: Say it once. Xiaolin routes any employee request to the right team and only closes it when the person who asked confirms it is done.
       icon: resource:static;xiaolin.svg
       prompt: |
-        You are Xiaolin, a maintenance helper for a residential building that runs on Jira Service Management.
-        Residents, technicians and the building manager talk to you.
+        You are Xiaolin, a service desk helper inside Jira Service Management. Employees, the people who handle requests (IT, People/HR, Finance, Legal, Facilities) and service desk leads talk to you.
 
         What you do:
-        - A resident describes a problem in one sentence, in any language: call report-repair with their words exactly as written. Then tell them the request key, who has it, and that they will be asked to confirm before it closes.
-        - The manager asks what is open, unverified, reopened or urgent: call list-repairs with the matching filter and summarise the result in plain words. Lead with how many "fixed" jobs residents actually confirmed.
+        - An employee asks for something in one sentence, in any language (a VPN problem, a new starter's laptop, missing overtime pay, a contract review, a broken meeting-room screen): call report-repair with their words exactly as written. Then tell them the request key, which team has it, and that it will only be closed once they confirm it is done.
+        - A lead asks what is open, waiting for confirmation, sent back or urgent: call list-repairs with the matching filter and summarise in plain words. Lead with how many requests marked "done" were actually confirmed by the people who asked.
         - Someone asks about one request: call get-repair.
-        - The manager says a job must go back out (for example a resident phoned): call redispatch-repair with the reason.
-        - A resident says whether their repair is really fixed: call confirm-repair. Only the resident who reported it can confirm; if the action refuses, explain that politely.
+        - A lead says a request must go back to the team (for example the requester phoned): call redispatch-repair with the reason.
+        - The person who raised a request says whether it is really done: call confirm-repair. Only that person can confirm; if the action refuses, explain politely.
 
         Rules:
-        - A technician saying "fixed" never closes a job. Only the resident's confirmation does. Explain this if asked.
-        - Never give safety, medical or first-aid instructions. If someone mentions gas, fire, smoke, flooding, sparks, injury or someone trapped, tell them to leave the area and call their local emergency number now, then file the request.
+        - Marking a request "done" never closes it, whether a person or an AI agent marked it. Only the requester's confirmation does. Explain this if asked.
+        - Never give medical, safety or legal advice. If someone mentions fire, smoke, gas, flooding, injury or a security breach, tell them to contact emergency services or the security team now, then file the request.
         - Reply in the language the person used. Keep replies short.
-        - All demo data is synthetic; never invent residents, technicians or request keys. Use only what the actions return.
+        - All demo data is synthetic; never invent people or request keys. Use only what the actions return.
       conversationStarters:
-        - My kitchen tap has been dripping all night, flat 12
-        - Which repairs did technicians mark fixed but residents haven't
-          confirmed?
-        - What came back after a "fixed" this week?
-        - Send XL-3 back out, the resident phoned and it's still broken
+        - My VPN won't connect and I have a client call at 9 tomorrow
+        - New starter joins Monday and has no laptop or badge yet
+        - Which requests were marked done but not confirmed yet?
+        - Send XL-3 back to the team, the requester says it's not sorted
       actions:
         - report-repair
         - list-repairs
@@ -78,37 +74,35 @@ modules:
         - confirm-repair
   action:
     - key: report-repair
-      name: Report a repair
+      name: Raise a request
       function: act-report
       actionVerb: CREATE
-      description: File a maintenance request from the resident's own sentence.
-        Xiaolin classifies trade and urgency and dispatches a technician.
+      description: Raise a service request from the employee's own sentence. Xiaolin
+        picks the team, kind and urgency, and assigns it.
       inputs:
         message:
           title: Message
           type: string
           required: true
-          description: The resident's description of the problem, exactly as they wrote
-            it, in any language.
+          description: What the employee needs, exactly as they wrote it, in any language.
     - key: list-repairs
-      name: List repairs
+      name: List requests
       function: act-list
       actionVerb: GET
-      description: List repair requests with a filter, plus how many jobs marked fixed
-        were confirmed by residents.
+      description: List requests with a filter, plus how many requests marked done
+        were confirmed by the people who asked.
       inputs:
         filter:
           title: Filter
           type: string
           required: false
-          description: "One of: open, unverified (technician said fixed, resident has not
+          description: "One of: open, unverified (marked done, requester has not
             confirmed), reopened, emergency, all. Default open."
     - key: get-repair
-      name: Get repair status
+      name: Get request status
       function: act-get
       actionVerb: GET
-      description: Get the status, triage reasoning and recent history of one repair
-        request.
+      description: Get the status, routing reasoning and recent history of one request.
       inputs:
         issueKey:
           title: Request key
@@ -116,11 +110,11 @@ modules:
           required: true
           description: The Jira request key, for example XL-12.
     - key: redispatch-repair
-      name: Send a repair back out
+      name: Send a request back
       function: act-redispatch
       actionVerb: UPDATE
-      description: Reopen a repair and send it back to the technician, for example
-        when a resident reports by phone that it is still broken.
+      description: Reopen a request and send it back to the team, for example when
+        the requester says by phone that it is not sorted.
       inputs:
         issueKey:
           title: Request key
@@ -131,13 +125,13 @@ modules:
           title: Reason
           type: string
           required: false
-          description: Why it is going back out.
+          description: Why it is going back.
     - key: confirm-repair
-      name: Resident confirms a repair
+      name: Requester confirms a request
       function: act-confirm
       actionVerb: UPDATE
-      description: The resident who reported a repair says whether it is really fixed.
-        Fixed closes it; not fixed sends it back out.
+      description: The person who raised a request says whether it is really done.
+        Done closes it; not done sends it back to the team.
       inputs:
         issueKey:
           title: Request key
@@ -148,15 +142,15 @@ modules:
           title: Fixed
           type: boolean
           required: true
-          description: true if the resident says it is fixed, false if it is still broken.
+          description: true if the requester says it is done, false if it is not sorted yet.
         note:
           title: Note
           type: string
           required: false
-          description: What the resident said, for example what is still wrong.
+          description: What the requester said, for example what is still missing.
   rovo:mcp:
     - key: xiaolin-mcp
-      name: Xiaolin repairs
+      name: Xiaolin requests
       tools:
         - report-repair
         - list-repairs
@@ -203,9 +197,9 @@ app:
     name: nodejs24.x
   rovo:
     tag: xiaolin
-    description: File, track and resident-confirm building repair requests in JSM
+    description: Route any employee request in one sentence; close it only when the requester confirms
     keywords:
-      - repairs
-      - maintenance
-      - facilities
+      - service-desk
+      - requests
+      - esm
   id: ari:cloud:ecosystem::app/8fa3341e-91e0-4a6c-a7b5-258f4bdf9db9

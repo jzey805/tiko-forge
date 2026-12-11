@@ -13,18 +13,18 @@ export const STAGE_APPEARANCE = {
 };
 
 export const EVENT_TEXT = {
-  reported: 'Resident reported it',
-  triaged: 'Xiaolin triaged it',
-  dispatched: 'Sent to technician',
-  not_repair: 'Not a repair, passed to manager',
-  technician_fixed: 'Technician said fixed',
-  needs_help: 'Technician asked for help',
-  resident_verified: 'Resident confirmed fixed',
-  resident_reopened: 'Resident said still broken',
+  reported: 'Requester raised it',
+  triaged: 'Xiaolin routed it',
+  dispatched: 'Assigned',
+  not_repair: 'Not a request, passed to the desk',
+  technician_fixed: 'Assignee said done',
+  needs_help: 'Assignee asked for help',
+  resident_verified: 'Requester confirmed done',
+  resident_reopened: 'Requester said not yet',
   redispatched: 'Sent back out',
-  reassigned: 'Technician changed',
-  reminder_sent: 'Reminder sent to resident',
-  closed_unconfirmed: 'Closed without resident confirmation',
+  reassigned: 'Assignee changed',
+  reminder_sent: 'Reminder sent to requester',
+  closed_unconfirmed: 'Closed without requester confirmation',
 };
 
 export function UrgencyLozenge({ urgency }) {

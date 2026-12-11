@@ -1,7 +1,7 @@
-// Building manager view: "noted" vs "really fixed", every request, and setup.
+// Service desk lead view: "marked done" vs "confirmed done", every request, examples, and setup.
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
-  Box, Stack, Inline, Text, Heading, Button, SectionMessage, Spinner, Tabs, TabList, Tab, TabPanel, DynamicTable, Select, UserPicker, Textfield, Label, Toggle, DonutChart, Link, EmptyState, xcss, useProductContext,
+  Box, Stack, Inline, Text, Heading, Button, SectionMessage, Spinner, Tabs, TabList, Tab, TabPanel, DynamicTable, Select, UserPicker, Textfield, Label, Toggle, DonutChart, BarChart, Link, EmptyState, xcss, useProductContext,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { UrgencyLozenge, StageLozenge, when } from './shared.jsx';
@@ -21,48 +21,79 @@ function Stat({ label, value, sub, strong }) {
   );
 }
 
+// What people can say, team by team. Shown on an empty site and kept in the Examples tab.
+const EXAMPLES = [
+  { team: 'IT', say: "VPN won't connect and I have a client call at 9 tomorrow", who: 'IT on call', confirm: 'The employee, once they are connected' },
+  { team: 'People / HR', say: 'New starter joins on Monday and has no laptop or badge yet', who: 'People team (with IT and Facilities)', confirm: 'The hiring manager, when everything is ready' },
+  { team: 'People / HR', say: "My payslip is missing last month's overtime", who: 'Payroll', confirm: 'The employee, when the money is right' },
+  { team: 'Finance', say: 'Please reimburse my taxi receipts from the Melbourne trip', who: 'Accounts payable', confirm: 'The employee, when the money arrives' },
+  { team: 'Legal', say: 'Can legal review this customer contract before Friday?', who: 'Legal counsel', confirm: 'The account owner, when they have the redline' },
+  { team: 'Facilities', say: "The screen in meeting room 3 won't turn on", who: 'Facilities / AV', confirm: 'The person who booked the room' },
+  { team: 'Facilities', say: '3楼靠窗那边空调太热了 (any language)', who: 'Building services', confirm: 'The employee who reported it' },
+];
+
+function ExamplesTable() {
+  const head = { cells: ['Team', 'Someone says…', 'Xiaolin sends it to', 'Closed only when…'].map((c) => ({ key: c, content: c })) };
+  const rows = EXAMPLES.map((e, i) => ({ key: `ex-${i}`, cells: [{ key: 't', content: e.team }, { key: 's', content: `"${e.say}"` }, { key: 'w', content: e.who }, { key: 'c', content: e.confirm }] }));
+  return <DynamicTable head={head} rows={rows} />;
+}
+
 function Overview({ data, reload }) {
   const m = data.metrics;
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   if (!m.reported) {
     return (
-      <EmptyState
-        header="No repair requests yet"
-        description="Choose your service project in Settings, then create the sample requests to see Xiaolin work."
-      />
+      <Stack space="space.200">
+        <EmptyState
+          header="No requests yet"
+          description="Say it once, in one sentence. Xiaolin routes it to the right team, and it's only closed when the person who asked says it's done. Choose your service project in Settings, then load an example pack."
+        />
+        <Heading size="small">What people can ask Xiaolin</Heading>
+        <ExamplesTable />
+      </Stack>
     );
   }
   const stageData = [
-    { label: 'Open (with a technician)', value: m.open },
-    { label: 'Waiting for the resident', value: m.waitingForResident },
-    { label: 'Confirmed by the resident', value: m.verifiedByResident },
+    { label: 'Open (with the team)', value: m.open },
+    { label: 'Waiting for the requester', value: m.waitingForResident },
+    { label: 'Confirmed by the requester', value: m.verifiedByResident },
     { label: 'Closed, never confirmed', value: m.closedUnconfirmed },
   ].filter((d) => d.value > 0);
+  const teamData = Object.entries(m.byTeam || {}).map(([team, v]) => ({ team, requests: v.total }));
   return (
     <Stack space="space.300">
-      <SectionMessage appearance={m.verifiedRate != null && m.verifiedRate < 80 ? 'warning' : 'information'} title="Noted is not fixed">
+      <SectionMessage appearance={m.verifiedRate != null && m.verifiedRate < 80 ? 'warning' : 'information'} title="Done is not done until they say so">
         <Text>
-          Technicians marked {m.technicianSaidFixed} jobs fixed. Residents confirmed {m.verifiedByResident}.
-          {m.reopened ? ` ${m.reopened} came back after a "fixed".` : ''}
+          Teams marked {m.technicianSaidFixed} requests done. Requesters confirmed {m.verifiedByResident}.
+          {m.reopened ? ` ${m.reopened} came back after a "done".` : ''}
         </Text>
       </SectionMessage>
       <Inline space="space.200" shouldWrap>
-        <Stat label="Reported" value={m.reported} sub={`${m.emergencies} emergency`} />
+        <Stat label="Raised" value={m.reported} sub={`${m.emergencies} emergency`} />
         <Stat label="Open now" value={m.open} />
-        <Stat label="Technician said fixed" value={m.technicianSaidFixed} />
-        <Stat label="Confirmed by residents" value={m.verifiedByResident} sub={m.verifiedRate != null ? `${m.verifiedRate}% of "fixed"` : null} strong />
-        <Stat label="Reopened by residents" value={m.reopened} />
-        <Stat label="Waiting for residents" value={m.waitingForResident} />
+        <Stat label="Marked done by teams" value={m.technicianSaidFixed} />
+        <Stat label="Confirmed by requesters" value={m.verifiedByResident} sub={m.verifiedRate != null ? `${m.verifiedRate}% of "done"` : null} strong />
+        <Stat label="Sent back by requesters" value={m.reopened} />
+        <Stat label="Waiting for requesters" value={m.waitingForResident} />
         <Stat label="Closed, never confirmed" value={m.closedUnconfirmed} />
-        <Stat label="Fixed first time" value={m.firstTimeFixRate != null ? `${m.firstTimeFixRate}%` : '—'} sub={m.medianHoursToVerified != null ? `median ${m.medianHoursToVerified} h to confirmed` : null} />
+        <Stat label="Done first time" value={m.firstTimeFixRate != null ? `${m.firstTimeFixRate}%` : '—'} sub={m.medianHoursToVerified != null ? `median ${m.medianHoursToVerified} h to confirmed` : null} />
       </Inline>
-      {stageData.length > 0 && (
-        <DonutChart data={stageData} colorAccessor="label" valueAccessor="value" labelAccessor="label" title="Where every repair stands" subtitle="Only the resident moves a job into 'confirmed'" height={300} showMarkLabels />
-      )}
+      <Stack space="space.200">
+        {stageData.length > 0 && (
+          <Box>
+            <DonutChart data={stageData} colorAccessor="label" valueAccessor="value" labelAccessor="label" title="Where every request stands" subtitle="Only the requester moves a request into 'confirmed'" height={280} />
+          </Box>
+        )}
+        {teamData.length > 1 && (
+          <Box>
+            <BarChart data={teamData} xAccessor="team" yAccessor="requests" title="Requests by team" subtitle="One front door for every team" height={280} />
+          </Box>
+        )}
+      </Stack>
       <Inline space="space.100" alignBlock="center">
         <Button isDisabled={busy} onClick={async () => { setBusy(true); const r = await invoke('runRemindersNow'); setBusy(false); setMsg(r.ok ? `Reminders sent: ${r.data.reminded.length}, closed unconfirmed: ${r.data.closed.length}` : r.error); reload(); }}>
-          Nudge residents now
+          Nudge requesters now
         </Button>
         {msg && <Text>{msg}</Text>}
       </Inline>
@@ -71,13 +102,14 @@ function Overview({ data, reload }) {
 }
 
 function Requests({ data, siteUrl }) {
-  const head = { cells: ['Request', 'What the resident said', 'Trade', 'Urgency', 'Stage', 'Visit', 'Technician', 'Reported'].map((c) => ({ key: c, content: c })) };
+  const head = { cells: ['Request', 'What they said', 'Team', 'Kind', 'Urgency', 'Stage', 'Attempt', 'Assignee', 'Raised'].map((c) => ({ key: c, content: c })) };
   const rows = data.tickets.map((t) => ({
     key: t.key,
     cells: [
       { key: 'k', content: siteUrl ? <Link href={`${siteUrl}/browse/${t.key}`}>{t.key}</Link> : t.key },
       { key: 's', content: (t.text || '').split('\n')[0].slice(0, 70) },
-      { key: 't', content: t.tradeLabel },
+      { key: 't', content: t.teamLabel },
+      { key: 'cat', content: t.category },
       { key: 'u', content: <UrgencyLozenge urgency={t.triage?.urgency} /> },
       { key: 'st', content: <StageLozenge stage={t.stage} label={t.stageLabel} /> },
       { key: 'a', content: String(t.attempts) },
@@ -121,12 +153,12 @@ function Settings({ onSaved }) {
     setMsg(r.ok ? { appearance: 'success', text: 'Saved.' } : { appearance: 'error', text: r.error });
     if (r.ok) onSaved();
   };
-  const samples = async () => {
+  const samples = async (packs) => {
     setBusy(true);
     await invoke('saveSettings', form);
-    const r = await invoke('createSamples');
+    const r = await invoke('createSamples', { packs });
     setBusy(false);
-    setMsg(r.ok ? { appearance: 'success', text: `Created ${r.data.created.length} synthetic requests (${r.data.created.join(', ')}) using request type "${r.data.requestType}". Xiaolin triages each one within a few seconds.` } : { appearance: 'error', text: r.error });
+    setMsg(r.ok ? { appearance: 'success', text: `Created ${r.data.created.length} synthetic requests (${r.data.created.join(', ')}) using request type "${r.data.requestType}". Xiaolin routes each one within a few seconds.` } : { appearance: 'error', text: r.error });
     if (r.ok) onSaved();
   };
 
@@ -135,7 +167,7 @@ function Settings({ onSaved }) {
       {msg && <SectionMessage appearance={msg.appearance}><Text>{msg.text}</Text></SectionMessage>}
       <Stack space="space.100">
         <Heading size="small">1. Service project</Heading>
-        <Text>New requests in this Jira Service Management project are read and dispatched by Xiaolin.</Text>
+        <Text>New requests in this Jira Service Management project are read and routed by Xiaolin.</Text>
         {deskOptions.length ? (
           <Select inputId="desk" options={deskOptions} value={deskOptions.find((o) => o.value === form.projectKey)} onChange={(o) => setForm({ ...form, projectKey: o?.value })} />
         ) : (
@@ -143,8 +175,8 @@ function Settings({ onSaved }) {
         )}
       </Stack>
       <Stack space="space.100">
-        <Heading size="small">2. Who fixes what</Heading>
-        <Text>Pick a technician for each trade. "General maintenance" catches everything else. Leave blank to keep requests unassigned.</Text>
+        <Heading size="small">2. Who handles what</Heading>
+        <Text>Pick who handles requests for each team. "General" catches everything else. Leave blank to keep requests unassigned.</Text>
         <Inline space="space.100" alignBlock="center">
           <Button isDisabled={busy} onClick={async () => {
             setBusy(true);
@@ -153,20 +185,20 @@ function Settings({ onSaved }) {
             setBusy(false);
             if (r.ok) {
               setForm({ ...form, technicians: Object.fromEntries(Object.entries(r.data.technicians).map(([k, v]) => [k, v.accountId])), managerAccountId: r.data.managerAccountId });
-              setMsg({ appearance: 'success', text: 'You are now the technician for every trade and the building manager. Good for a one-person test site.' });
+              setMsg({ appearance: 'success', text: 'You now handle every team and are the service desk lead. Good for a one-person test site.' });
               setPickerKey((k) => k + 1);
               onSaved();
             } else setMsg({ appearance: 'error', text: r.error });
-          }}>Testing alone? Make me every technician</Button>
+          }}>Testing alone? Make me every assignee</Button>
         </Inline>
-        {setup.trades.map((tr) => (
+        {setup.teams.map((tr) => (
           <UserPicker key={`${tr.value}-${pickerKey}`} name={`tech-${tr.value}`} label={tr.label} defaultValue={form.technicians[tr.value]} onChange={(u) => setForm({ ...form, technicians: { ...form.technicians, [tr.value]: u?.id || null } })} />
         ))}
-        <UserPicker key={`manager-${pickerKey}`} name="manager" label="Building manager (gets non-repairs and help requests)" defaultValue={form.managerAccountId || undefined} onChange={(u) => setForm({ ...form, managerAccountId: u?.id || null })} />
+        <UserPicker key={`manager-${pickerKey}`} name="manager" label="Service desk lead (gets help requests and anything that is not a request)" defaultValue={form.managerAccountId || undefined} onChange={(u) => setForm({ ...form, managerAccountId: u?.id || null })} />
       </Stack>
       <Stack space="space.100">
-        <Heading size="small">3. Asking residents</Heading>
-        <Label labelFor="hours">Hours before reminding a resident who hasn't answered</Label>
+        <Heading size="small">3. Asking the requester</Heading>
+        <Label labelFor="hours">Hours before reminding a requester who hasn't answered</Label>
         <Textfield id="hours" type="number" value={String(form.reminderHours)} onChange={(e) => setForm({ ...form, reminderHours: e.target.value })} />
         <Label labelFor="max">Reminders before closing as "not confirmed"</Label>
         <Textfield id="max" type="number" value={String(form.maxReminders)} onChange={(e) => setForm({ ...form, maxReminders: e.target.value })} />
@@ -175,11 +207,24 @@ function Settings({ onSaved }) {
           <Label labelFor="ai">Use Forge LLM for triage (off = keyword rules only)</Label>
         </Inline>
       </Stack>
-      <Inline space="space.100">
-        <Button appearance="primary" isDisabled={busy} onClick={save}>Save settings</Button>
-        <Button isDisabled={busy || !form.projectKey} onClick={samples}>Create sample requests</Button>
-      </Inline>
-      <Text size="small">Sample requests are synthetic: "Maple Court" is a fictional building.</Text>
+      <Button appearance="primary" isDisabled={busy} onClick={save}>Save settings</Button>
+      <Stack space="space.100">
+        <Heading size="small">4. Load example requests</Heading>
+        <Text>See how each team uses Xiaolin. Each pack adds a few synthetic requests from a fictional company, Maple &amp; Co.</Text>
+        <Inline space="space.100" shouldWrap>
+          <Button appearance="primary" isDisabled={busy || !form.projectKey} onClick={() => samples([])}>All examples</Button>
+          {(setup.packs || []).map((p) => (
+            <Button key={p.value} isDisabled={busy || !form.projectKey} onClick={() => samples([p.value])}>{`${p.label} (${p.count})`}</Button>
+          ))}
+        </Inline>
+      </Stack>
+      <Stack space="space.100">
+        <Heading size="small">5. Start over</Heading>
+        <Text>Forget every request Xiaolin is tracking. Jira requests and comments stay as they are.</Text>
+        <Inline>
+          <Button appearance="subtle" isDisabled={busy} onClick={async () => { setBusy(true); const r = await invoke('clearTracked'); setBusy(false); setMsg(r.ok ? { appearance: 'success', text: `Xiaolin forgot ${r.data.cleared} tracked requests.` } : { appearance: 'error', text: r.error }); if (r.ok) onSaved(); }}>Clear Xiaolin's tracked requests</Button>
+        </Inline>
+      </Stack>
     </Stack>
   );
 }
@@ -198,7 +243,7 @@ function App() {
     <Stack space="space.200">
       <Inline spread="space-between" alignBlock="center">
         <Stack space="space.050">
-          <Text>The context your repair tickets are missing: did the person who reported it say it's fixed?</Text>
+          <Text>Say it once. Xiaolin routes it to the right team, and it's only closed when the person who asked says it's done.</Text>
         </Stack>
         <Button appearance="subtle" onClick={load}>Refresh</Button>
       </Inline>
@@ -206,6 +251,7 @@ function App() {
         <TabList>
           <Tab>Overview</Tab>
           <Tab>Requests</Tab>
+          <Tab>Examples</Tab>
           <Tab>Settings</Tab>
         </TabList>
         <TabPanel>
@@ -213,6 +259,14 @@ function App() {
         </TabPanel>
         <TabPanel>
           <Box paddingBlock="space.200"><Requests data={data} siteUrl={context?.siteUrl} /></Box>
+        </TabPanel>
+        <TabPanel>
+          <Box paddingBlock="space.200">
+            <Stack space="space.200">
+              <Text>Xiaolin is not just for repairs. Anything an employee would otherwise chase in chat can be said once, routed, and closed only when they confirm.</Text>
+              <ExamplesTable />
+            </Stack>
+          </Box>
         </TabPanel>
         <TabPanel>
           <Box paddingBlock="space.200"><Settings onSaved={load} /></Box>
