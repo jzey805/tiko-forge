@@ -251,3 +251,53 @@ test('thanks before closing; if the workflow needs an approval, the team is told
   const note = log.filter((l) => l[0] === 'internal').at(-1)[2];
   assert.match(note, /Please close it in Jira/);
 });
+
+test('AI agent closes a request: Tiko moves it back and asks the requester; "not yet" sends it back', async () => {
+  const { deps, log } = fakeDeps({ issues: { 'XL-30': { summary: 'Locked out of my account after the password reset' } } });
+  await F.triageIssue(deps, 'XL-30');
+  const t = await F.closedInJira(deps, 'XL-30', { actorId: 'bot-1', actorName: 'Password reset agent', actorType: 'app' });
+  assert.equal(t.stage, 'awaiting_resident');
+  assert.equal(t.closedEarly.kind, 'agent');
+  assert.ok(log.some((l) => l[0] === 'transition' && l[2] === 'waiting'));
+  assert.ok(log.some((l) => l[0] === 'labels' && l[2] === 'tiko-agent-closed'));
+  assert.ok(log.some((l) => l[0] === 'public' && l[2].includes('An AI agent (Password reset agent) marked XL-30 as resolved')));
+  const back = await F.residentAnswer(deps, 'XL-30', { actorId: 'emp-1', fixed: false, note: 'still locked out' });
+  assert.equal(back.stage, 'reopened');
+  assert.equal(back.closedEarly.sentBack, true);
+  const m = F.metrics([back]);
+  assert.equal(m.agentClosed, 1);
+  assert.equal(m.agentSentBack, 1);
+  assert.equal(m.agentConfirmed, 0);
+  assert.equal(m.technicianSaidFixed, 1);
+});
+
+test('AI agent close confirmed by the requester counts as confirmed; the requester closing it themselves is a confirmation', async () => {
+  const { deps } = fakeDeps({ issues: { 'XL-31': { summary: "VPN won't connect" }, 'XL-32': { summary: 'Kitchen tap on level 2 is leaking' } } });
+  await F.triageIssue(deps, 'XL-31');
+  await F.closedInJira(deps, 'XL-31', { actorId: 'bot-1', actorName: 'Rovo', actorType: 'app' });
+  const ok = await F.residentAnswer(deps, 'XL-31', { actorId: 'emp-1', fixed: true });
+  assert.equal(ok.stage, 'verified');
+  await F.triageIssue(deps, 'XL-32');
+  const self = await F.closedInJira(deps, 'XL-32', { actorId: 'emp-1', actorName: 'Mia', actorType: 'customer' });
+  assert.equal(self.stage, 'verified');
+  assert.equal(self.closedEarly, undefined);
+  const m = F.metrics([ok, self]);
+  assert.equal(m.agentClosed, 1);
+  assert.equal(m.agentConfirmed, 1);
+  assert.equal(m.verifiedByResident, 2);
+  // already confirmed: a later close is ignored
+  assert.deepEqual(await F.closedInJira(deps, 'XL-31', { actorId: 'bot-1', actorType: 'app' }), { ignored: 'stage verified' });
+});
+
+test('a person closing an SOP request early: every open step waits for the requester; a workflow with no way back still asks', async () => {
+  const { deps, log } = fakeDeps({ issues: { 'XL-33': { summary: 'Priya joins on Monday as a product designer, level 3' } } });
+  await F.triageIssue(deps, 'XL-33');
+  await F.markStepDone(deps, 'XL-33', 'laptop', { name: 'Sam' });
+  deps.jira.transitionTo = async (key, kind) => (log.push(['transition', key, kind]), { skipped: true });
+  const t = await F.closedInJira(deps, 'XL-33', { actorId: 'fac-1', actorName: 'Lee', actorType: 'atlassian' });
+  assert.equal(t.closedEarly.kind, 'person');
+  assert.ok(t.steps.every((x) => x.status === 'done'));
+  assert.equal(t.stage, 'awaiting_resident');
+  assert.ok(log.some((l) => l[0] === 'internal' && l[2].includes('could not move it back')));
+  assert.ok(log.some((l) => l[0] === 'labels' && l[2] === 'tiko-closed-early'));
+});

@@ -94,6 +94,7 @@ function App() {
         {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
         <Heading size="medium">{`${ticket.playbookLabel}: ${confirmed} of ${ticket.steps.length} confirmed`}</Heading>
         <Text>Each team says when its step is done. You confirm each one. It is only finished when you have confirmed every step.</Text>
+        {ticket.closedEarly?.kind === 'agent' && ticket.stage !== 'verified' && <SectionMessage appearance="warning" title="An AI agent marked this resolved"><Text>{`${ticket.closedEarly.by || 'An automation'} closed it. Tiko reopened it so you can check each step first.`}</Text></SectionMessage>}
         {ticket.steps.map((st) => (
           <StepRow key={st.id} st={st} canAnswer={ticket.viewerIsResident} busy={busy} onAnswer={onAnswer} />
         ))}
@@ -111,7 +112,7 @@ function App() {
       {ticket.stage === 'awaiting_resident' && ticket.viewerIsResident && !saying && (
         <Stack space="space.100">
           <Heading size="medium">Is it really sorted?</Heading>
-          <Text>They say it's done. It only counts when you say so.</Text>
+          <Text>{ticket.closedEarly?.kind === 'agent' ? `An AI agent (${ticket.closedEarly.by || 'automation'}) marked this resolved. It only counts when you say so.` : "They say it's done. It only counts when you say so."}</Text>
           <Inline space="space.150">
             <Button appearance="primary" isDisabled={busy} onClick={() => answer(true)}>Yes, it's sorted</Button>
             <Button appearance="danger" isDisabled={busy} onClick={() => setSaying('no')}>No, not yet</Button>

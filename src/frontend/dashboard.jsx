@@ -67,6 +67,7 @@ function Overview({ data, reload }) {
         <Text>
           Teams marked {m.technicianSaidFixed} requests done. Requesters confirmed {m.verifiedByResident}.
           {m.reopened ? ` ${m.reopened} came back after a "done".` : ''}
+          {m.agentClosed ? ` AI agents closed ${m.agentClosed}: requesters confirmed ${m.agentConfirmed}, sent back ${m.agentSentBack}.` : ''}
         </Text>
       </SectionMessage>
       <Inline space="space.200" shouldWrap>
@@ -76,6 +77,7 @@ function Overview({ data, reload }) {
         <Stat label="Confirmed by requesters" value={m.verifiedByResident} sub={m.verifiedRate != null ? `${m.verifiedRate}% of "done"` : null} strong />
         <Stat label="Sent back by requesters" value={m.reopened} sub={m.firstTimeFixRate != null ? `${m.firstTimeFixRate}% done first time` : null} />
         <Stat label="Closed, never confirmed" value={m.closedUnconfirmed} sub={m.waitingForResident ? `${m.waitingForResident} waiting now` : null} />
+        <Stat label="Closed by AI agents" value={m.agentClosed || 0} sub={m.agentClosed ? `${m.agentConfirmed} confirmed · ${m.agentSentBack} sent back` : 'none yet'} />
       </Inline>
       <Stack space="space.200">
         {stageData.length > 0 && (

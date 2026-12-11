@@ -17,6 +17,14 @@ export const STAGES = {
 
 export const OPEN_STAGES = ['dispatched', 'needs_help', 'reopened'];
 
+// Who closed a request in Jira: 'agent' is any app account (an AI agent, a bot, an automation rule),
+// 'requester' is the person who asked, 'person' is anyone else.
+export function closerKind(ticket, { actorId, actorType }) {
+  if (actorType === 'app') return 'agent';
+  if (actorId && actorId === ticket.reporterId) return 'requester';
+  return 'person';
+}
+
 export const DEFAULT_SETTINGS = {
   projectKey: '',
   technicians: {}, // team -> { accountId, displayName }
@@ -164,6 +172,47 @@ export async function markFixed(deps, issueKey, actor = {}) {
   return ticket;
 }
 
+// The request reached a done status in Jira, and not through Tiko (Tiko's own changes don't trigger
+// this). If the requester closed it themselves, that is their confirmation. Anyone else, and above all
+// an AI agent or automation, has only said "done": Tiko moves it back to waiting and asks the requester.
+export async function closedInJira(deps, issueKey, { actorId, actorName, actorType } = {}) {
+  const ticket = await deps.store.getTicket(issueKey);
+  if (!ticket) return { ignored: 'not tracked' };
+  if (['verified', 'closed_unconfirmed', 'not_repair'].includes(ticket.stage)) return { ignored: `stage ${ticket.stage}` };
+  const kind = closerKind(ticket, { actorId, actorType });
+  const now = deps.now().toISOString();
+  if (kind === 'requester') {
+    ticket.stage = 'verified';
+    ticket.verifiedAt = now;
+    if (ticket.steps) for (const x of ticket.steps) if (x.status !== 'confirmed') { x.status = 'confirmed'; x.confirmedAt = now; }
+    ticket.history.push(event(deps, 'resident_verified', ticket.reporterName || 'requester', 'closed it themselves'));
+    await deps.store.saveTicket(ticket);
+    return ticket;
+  }
+  ticket.closedEarly = { by: actorName || null, kind, at: now, sentBack: false };
+  ticket.history.push(event(deps, 'closed_in_jira', actorName || (kind === 'agent' ? 'an app' : 'someone'), kind === 'agent' ? 'AI agent / automation' : 'before the requester confirmed'));
+  if (ticket.steps) {
+    for (const x of ticket.steps) if (x.status === 'open') { x.status = 'done'; x.doneAt = now; }
+  }
+  ticket.stage = 'awaiting_resident';
+  ticket.fixedAt = now;
+  ticket.lastNudgeAt = now;
+  ticket.remindersSent = 0;
+  // Out of the done status, so nothing counts it as finished yet. Some workflows have no direct way
+  // from done to waiting, so go through an open status first.
+  let r = await safe(() => deps.jira.transitionTo(issueKey, 'waiting'));
+  if (!r || r.skipped || r.error) {
+    await safe(() => deps.jira.transitionTo(issueKey, 'open'));
+    r = await safe(() => deps.jira.transitionTo(issueKey, 'waiting'));
+  }
+  const movedBack = !(r && (r.skipped || r.error));
+  await safe(() => deps.jira.addLabels(issueKey, [kind === 'agent' ? 'tiko-agent-closed' : 'tiko-closed-early']));
+  await safe(() => deps.jira.internalComment(issueKey, M.internalClosedEarly({ closerName: actorName, kind, movedBack })));
+  await safe(() => deps.jira.publicComment(issueKey, M.askAfterClose({ key: issueKey, closerName: actorName, kind, language: ticket.triage.language })));
+  await deps.store.saveTicket(ticket);
+  return ticket;
+}
+
 // ---- SOP steps ----
 function findStep(ticket, stepId) {
   const step = (ticket.steps || []).find((x) => x.id === stepId);
@@ -216,6 +265,7 @@ export async function confirmStep(deps, issueKey, stepId, { actorId, ok, note = 
     step.doneAt = null;
     ticket.attempts = Math.max(ticket.attempts, step.attempts);
     ticket.stage = 'reopened';
+    if (ticket.closedEarly) ticket.closedEarly.sentBack = true;
     ticket.history.push(event(deps, 'step_reopened', ticket.reporterName || 'requester', `${step.title}${note ? ` — ${note}` : ''}`));
     await safe(() => deps.jira.addLabels(issueKey, ['tiko-reopened']));
     await safe(() => deps.jira.internalComment(issueKey, `"${step.title}" sent back to ${step.assignee?.displayName || step.team} by the requester${note ? `: "${note}"` : '.'}`));
@@ -273,6 +323,7 @@ export async function residentAnswer(deps, issueKey, { actorId, fixed, note = ''
     ticket.remindersSent = 0;
     const tech = ticket.technician || pickTechnician(settings, ticket.triage.team);
     ticket.technician = tech;
+    if (ticket.closedEarly) ticket.closedEarly.sentBack = true;
     ticket.history.push(event(deps, 'resident_reopened', ticket.reporterName || 'requester', note || via));
     await safe(() => deps.jira.transitionTo(issueKey, 'open'));
     if (tech?.accountId) await safe(() => deps.jira.assign(issueKey, tech.accountId));
@@ -380,7 +431,7 @@ function hoursBetween(a, b) {
 // The numbers a service desk lead actually needs: how many "done" requests were really done.
 export function metrics(tickets) {
   const repairs = tickets.filter((t) => t.stage !== 'not_repair');
-  const techSaidFixed = repairs.filter((t) => t.history.some((h) => h.type === 'technician_fixed') || (t.steps && t.steps.every((x) => x.status !== 'open')) || (t.steps && t.stage === 'verified'));
+  const techSaidFixed = repairs.filter((t) => t.history.some((h) => h.type === 'technician_fixed' || h.type === 'closed_in_jira') || (t.steps && t.steps.every((x) => x.status !== 'open')) || (t.steps && t.stage === 'verified'));
   const verified = repairs.filter((t) => t.stage === 'verified');
   const reopenedEver = repairs.filter((t) => t.attempts > 1);
   const firstTime = verified.filter((t) => t.attempts === 1);
@@ -396,7 +447,12 @@ export function metrics(tickets) {
     byTeam[k].total += 1;
     if (t.attempts > 1) byTeam[k].reopened += 1;
   }
+  const byAgent = repairs.filter((t) => t.closedEarly?.kind === 'agent');
   return {
+    agentClosed: byAgent.length,
+    agentConfirmed: byAgent.filter((t) => t.stage === 'verified' && !t.closedEarly.sentBack).length,
+    agentSentBack: byAgent.filter((t) => t.closedEarly.sentBack).length,
+    closedEarly: repairs.filter((t) => t.closedEarly).length,
     reported: repairs.length,
     open: open.length,
     waitingForResident: waiting.length,

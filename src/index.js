@@ -35,6 +35,32 @@ export async function onIssueCommented(event) {
   await F.handleComment(deps('app'), key, { authorId, authorType: c.author?.accountType, text: (text || '').trim() });
 }
 
+// A request moved to a done status in Jira. Tiko's own changes are filtered out in the manifest
+// (ignoreSelf), so this is someone else closing it: an AI agent, an automation rule, a person.
+export async function onIssueUpdated(event) {
+  const key = event?.issue?.key;
+  const items = event?.changelog?.items || [];
+  if (!key || !items.some((i) => i.field === 'status' || i.fieldId === 'status')) return;
+  const projectKey = event?.issue?.fields?.project?.key || key.split('-')[0];
+  if (!(await trackedProject(projectKey))) return;
+  const actorId = event?.atlassianId || event?.user?.accountId || null;
+  if (actorId && actorId === (await appAccountId())) return;
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${key}?fields=status`, { headers: { Accept: 'application/json' } });
+  if (!res.ok) return;
+  if ((await res.json()).fields?.status?.statusCategory?.key !== 'done') return;
+  let actorName = null;
+  let actorType = null;
+  if (actorId) {
+    const u = await api.asApp().requestJira(route`/rest/api/3/user?accountId=${actorId}`, { headers: { Accept: 'application/json' } });
+    if (u.ok) {
+      const j = await u.json();
+      actorName = j.displayName || null;
+      actorType = j.accountType || null;
+    }
+  }
+  await F.closedInJira(deps('app'), key, { actorId, actorName, actorType });
+}
+
 export async function onSchedule() {
   await F.runReminders(deps('app'));
 }
@@ -79,6 +105,7 @@ function publicTicket(t, viewerId) {
     createdAt: t.createdAt,
     fixedAt: t.fixedAt,
     verifiedAt: t.verifiedAt,
+    closedEarly: t.closedEarly || null,
     remindersSent: t.remindersSent,
     history: t.history,
     text: t.text,

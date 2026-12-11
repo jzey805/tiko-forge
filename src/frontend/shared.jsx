@@ -29,6 +29,7 @@ export const EVENT_TEXT = {
   step_done: 'Step done',
   step_confirmed: 'Requester confirmed step',
   step_reopened: 'Requester sent a step back',
+  closed_in_jira: 'Closed in Jira before the requester confirmed — Tiko asked them',
 };
 
 export function UrgencyLozenge({ urgency }) {

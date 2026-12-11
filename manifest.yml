@@ -10,6 +10,12 @@ modules:
         - avi:jira:commented:issue
       filter:
         ignoreSelf: true
+    - key: xiaolin-issue-updated
+      function: on-updated
+      events:
+        - avi:jira:updated:issue
+      filter:
+        ignoreSelf: true
   scheduledTrigger:
     - key: xiaolin-reminders
       function: on-schedule
@@ -175,6 +181,8 @@ modules:
       handler: index.onIssueCreated
     - key: on-commented
       handler: index.onIssueCommented
+    - key: on-updated
+      handler: index.onIssueUpdated
     - key: on-schedule
       handler: index.onSchedule
     - key: ui-resolver
