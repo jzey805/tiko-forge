@@ -26,6 +26,7 @@ function fakeDeps({ llm = null, issues = {} } = {}) {
     assign: async (key, id) => log.push(['assign', key, id]),
     addLabels: async (key, labels) => log.push(['labels', key, labels.join(',')]),
     transitionTo: async (key, kind) => log.push(['transition', key, kind]),
+    setCloseGate: async (key, allowed) => log.push(['gate', key, allowed]),
   };
   const store = {
     getTicket: async (k) => (tickets.has(k) ? structuredClone(tickets.get(k)) : null),
@@ -133,6 +134,19 @@ test('full loop: route -> done -> requester says not yet -> back to team -> done
   assert.equal(m.firstTimeFixRate, 0);
   assert.equal(m.reopened, 1);
   assert.equal(m.byTeam.hr.total, 1);
+});
+
+test('close gate: shut while Tiko tracks a request, opened only around the close the requester confirmed', async () => {
+  const { deps, log } = fakeDeps({ issues: { 'XL-9': { summary: "My payslip is missing last month's overtime" } } });
+  const gate = () => log.filter((l) => l[0] === 'gate' || (l[0] === 'transition' && l[2] === 'done')).map((l) => (l[0] === 'gate' ? `gate:${l[2]}` : 'close'));
+  await F.triageIssue(deps, 'XL-9');
+  assert.deepEqual(gate(), ['gate:false']);
+  await F.markFixed(deps, 'XL-9', { name: 'Ana' });
+  await F.residentAnswer(deps, 'XL-9', { actorId: 'emp-1', fixed: false, note: 'not yet' });
+  assert.deepEqual(gate(), ['gate:false'], 'done and "not yet" never open the gate');
+  await F.markFixed(deps, 'XL-9', { name: 'Ana' });
+  await F.residentAnswer(deps, 'XL-9', { actorId: 'emp-1', fixed: true });
+  assert.deepEqual(gate(), ['gate:false', 'gate:true', 'close', 'gate:false'], 'opened only for the close, then shut again');
 });
 
 test('cannot mark done twice', async () => {

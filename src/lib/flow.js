@@ -54,7 +54,7 @@ function pickTechnician(settings, team) {
 // reopens a done request when a comment arrives, which would undo the requester's confirmation.
 async function thankAndClose(deps, ticket, language) {
   await safe(() => deps.jira.publicComment(ticket.key, M.thanksVerified({ key: ticket.key, language })));
-  const r = await safe(() => deps.jira.transitionTo(ticket.key, 'done'));
+  const r = await moveTo(deps, ticket.key, 'done');
   const closed = !(r && (r.skipped || r.error));
   ticket.jiraClosed = closed;
   if (!closed) {
@@ -62,6 +62,18 @@ async function thankAndClose(deps, ticket, language) {
     await safe(() => deps.jira.internalComment(ticket.key, M.thanksVerified({ key: ticket.key, language, closed: false })));
   }
   return closed;
+}
+
+// Close gate: the issue property 'tiko-close' that Tiko's workflow validator ("Only the requester
+// closes it") reads. It is shut while Tiko tracks a request, and opened only for the moment Tiko
+// itself closes one the requester confirmed (or that went unanswered after the reminders).
+// Without the validator on the workflow, Tiko still moves an early close back (closedInJira).
+async function moveTo(deps, key, kind) {
+  if (kind !== 'done') return safe(() => deps.jira.transitionTo(key, kind));
+  await safe(() => deps.jira.setCloseGate(key, true));
+  const r = await safe(() => deps.jira.transitionTo(key, 'done'));
+  await safe(() => deps.jira.setCloseGate(key, false));
+  return r;
 }
 
 async function safe(fn) {
@@ -126,6 +138,7 @@ export async function triageIssue(deps, issueKey, { force = false } = {}) {
     ticket.history.push(event(deps, 'triaged', 'tiko', `Playbook: ${pb.label} · ${ticket.steps.length} steps · ${triage.urgency}`));
     if (owner?.accountId) await safe(() => deps.jira.assign(issue.key, owner.accountId));
     await safe(() => deps.jira.addLabels(issue.key, ['tiko', `tiko-sop-${playbook}`, `tiko-${triage.urgency}`]));
+    await safe(() => deps.jira.setCloseGate(issue.key, false));
     await safe(() => deps.jira.internalComment(issue.key, M.internalPlaybook({ label: pb.label, steps: ticket.steps })));
     await safe(() => deps.jira.publicComment(issue.key, M.notedPlaybook({ key: issue.key, label: pb.label, zh: pb.zh, steps: ticket.steps, language: triage.language })));
     await deps.store.saveTicket(ticket);
@@ -141,6 +154,7 @@ export async function triageIssue(deps, issueKey, { force = false } = {}) {
     ticket.history.push(event(deps, 'dispatched', 'tiko', tech.displayName || tech.accountId));
   }
   await safe(() => deps.jira.addLabels(issue.key, ['tiko', `tiko-${triage.team}`, `tiko-${triage.urgency}`]));
+  await safe(() => deps.jira.setCloseGate(issue.key, false));
   await safe(() => deps.jira.internalComment(issue.key, M.internalTriage(triage)));
   const noted = M.noted({ key: issue.key, team: triage.team, category: triage.category, urgency: triage.urgency, assigneeName: tech?.displayName, language: triage.language });
   const notice = triage.urgency === 'emergency' ? `\n\n${M.emergencyNotice(triage.language)}` : '';
@@ -167,7 +181,7 @@ export async function markFixed(deps, issueKey, actor = {}) {
   ticket.lastNudgeAt = ticket.fixedAt;
   ticket.remindersSent = 0;
   ticket.history.push(event(deps, 'technician_fixed', actor.name || 'assignee'));
-  await safe(() => deps.jira.transitionTo(issueKey, 'waiting'));
+  await moveTo(deps, issueKey, 'waiting');
   await safe(() =>
     deps.jira.publicComment(issueKey, M.askRequester({ key: issueKey, assigneeName: ticket.technician?.displayName || actor.name, attempt: ticket.attempts, language: ticket.triage.language })),
   );
@@ -203,10 +217,10 @@ export async function closedInJira(deps, issueKey, { actorId, actorName, actorTy
   ticket.remindersSent = 0;
   // Out of the done status, so nothing counts it as finished yet. Some workflows have no direct way
   // from done to waiting, so go through an open status first.
-  let r = await safe(() => deps.jira.transitionTo(issueKey, 'waiting'));
+  let r = await moveTo(deps, issueKey, 'waiting');
   if (!r || r.skipped || r.error) {
-    await safe(() => deps.jira.transitionTo(issueKey, 'open'));
-    r = await safe(() => deps.jira.transitionTo(issueKey, 'waiting'));
+    await moveTo(deps, issueKey, 'open');
+    r = await moveTo(deps, issueKey, 'waiting');
   }
   const movedBack = !(r && (r.skipped || r.error));
   await safe(() => deps.jira.addLabels(issueKey, [kind === 'agent' ? 'tiko-agent-closed' : 'tiko-closed-early']));
@@ -361,7 +375,7 @@ export async function residentAnswer(deps, issueKey, { actorId, fixed, note = ''
     ticket.technician = tech;
     if (ticket.closedEarly) ticket.closedEarly.sentBack = true;
     ticket.history.push(event(deps, 'resident_reopened', ticket.reporterName || 'requester', note || via));
-    await safe(() => deps.jira.transitionTo(issueKey, 'open'));
+    await moveTo(deps, issueKey, 'open');
     if (tech?.accountId) await safe(() => deps.jira.assign(issueKey, tech.accountId));
     await safe(() => deps.jira.addLabels(issueKey, ['tiko-reopened']));
     if (note) await safe(() => deps.jira.internalComment(issueKey, `Requester says it is not sorted yet: "${note}"`));
@@ -413,7 +427,7 @@ export async function redispatch(deps, issueKey, actor = {}, reason = '') {
   const tech = ticket.technician || pickTechnician(settings, ticket.triage.team);
   ticket.technician = tech;
   ticket.history.push(event(deps, 'redispatched', actor.name || 'manager', reason));
-  await safe(() => deps.jira.transitionTo(issueKey, 'open'));
+  await moveTo(deps, issueKey, 'open');
   if (tech?.accountId) await safe(() => deps.jira.assign(issueKey, tech.accountId));
   await safe(() => deps.jira.internalComment(issueKey, `Re-dispatched by ${actor.name || 'manager'}${reason ? `: ${reason}` : '.'}`));
   await deps.store.saveTicket(ticket);
@@ -452,7 +466,7 @@ export async function runReminders(deps, { force = false } = {}) {
       t.history.push(event(deps, 'closed_unconfirmed', 'tiko'));
       // comment first: a 'reopen on comment' rule would undo the close otherwise
       await safe(() => deps.jira.publicComment(t.key, M.closedUnconfirmed({ key: t.key, language: t.triage.language })));
-      await safe(() => deps.jira.transitionTo(t.key, 'done'));
+      await moveTo(deps, t.key, 'done');
       done.closed.push(t.key);
     }
     await deps.store.saveTicket(t);

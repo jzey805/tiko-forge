@@ -83,6 +83,11 @@ export function makeJira(asWho = 'app') {
     async assign(key, accountId) {
       await jsonOrThrow(await req(route`/rest/api/3/issue/${key}/assignee`, { method: 'PUT', body: JSON.stringify({ accountId }) }), 'assign');
     },
+    // Read by Tiko's workflow validator: false while Tiko tracks the request, true only while Tiko closes it.
+    async setCloseGate(key, allowed) {
+      const res = await req(route`/rest/api/3/issue/${key}/properties/tiko-close`, { method: 'PUT', body: JSON.stringify({ allowed, at: new Date().toISOString() }) });
+      if (!res.ok) throw new Error(`close gate failed: ${res.status}`);
+    },
     async addLabels(key, labels) {
       const update = { labels: labels.map((l) => ({ add: l })) };
       await jsonOrThrow(await req(route`/rest/api/3/issue/${key}`, { method: 'PUT', body: JSON.stringify({ update }) }), 'labels');

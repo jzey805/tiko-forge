@@ -5,6 +5,18 @@
 **Needs:** an Atlassian Cloud site with **Jira Service Management** and **Rovo enabled**, and you as **site admin**. The Rovo agent and MCP tools need Rovo. Everything else (triage, buttons, portal confirmation, dashboard) works without it.
 **Time:** about 12 minutes. All data is synthetic: *Maple & Co.* is a fictional company.
 
+**Before you start: if something is missing, this is what you see**
+
+| You need | If it's missing |
+|---|---|
+| Jira Service Management, with a service project | Settings shows *No service projects found. Create one from the "Facilities" or "General service management" template first.* |
+| A request type that needs only a summary and description (the General and Facilities templates have one) | **All examples** shows *No request type in this project accepts just a summary and description. Add a simple "Report a repair" request type (summary + description) and try again.* |
+| The service project chosen in Settings | The Rovo agent answers *Tiko is not set up yet: an admin needs to choose the service project on the Tiko page.* |
+| Permission to delete issues (only for **Remove example requests**) | *Could not delete: XL-… (you need permission to delete issues).* The rest are still deleted. |
+| Rovo (only for sections 6, 6b and 7) | Everything else works. **Check with Tiko in Rovo** shows *Open Rovo and ask Tiko: "Check the contract on XL-… and translate it".* and the Tiko agent isn't listed in Rovo. |
+
+We ran this guide on a fresh install on a site with no Rovo (11 Dec 2026): 18 requests created and routed to the right teams, and a portal "Yes, it's sorted" closed the request through the workflow.
+
 ## 1. Install (1 min)
 1. Open the installation link: [Install Tiko](https://developer.atlassian.com/console/install/8fa3341e-91e0-4a6c-a7b5-258f4bdf9db9?signature=AYABeOa3WKf34%2Fd5D%2FEoELEsqrwAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBnc6y96KCh%2FpKOiffbwBpPwAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDNzh%2Fo%2Foc4%2FFRm39OwIBEIA7a59f4n1UZfE9c5fzBGLp2B1V8YQkjXJxzx2Ix9BG%2BhJ4EA4LJUgMTDTC96iIin4hOqt3jqmxnZvahYYAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgHTiqsO%2FtN83Fwlbm69DC3mAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMDn635yXv4iDW8dWrAgEQgDuTkWhYH3n8BRa5UdnMS5nz7xfTo6ycVeFGM7qVdcr4yiA32vTtPOh2hOBrXMSKuarHrj2VEhVt7s0mGQAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAV7XuOBYDBxrP%2FgP4AmIIeAAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAy7A0Nt8US5vQ5%2FYGMCARCAO5iVApCR6WBCY3aZeietZ6Sb1nenOxJVHZD4FMMCv7K9iVx7ShhiafYGmnuRp%2FKz8YjiMFOUeBPsDIkHAgAAAAAMAAAQAAAAAAAAAAAAAAAAAFNSXYki%2FvbOvSRwC9Z4QaH%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADIyGgTSiyZQ0tunsQT3VldB0xEvEY4S1lZFX2abCEj1lfP3jmPxJWaAMCWK9kHsPPqFzKnLjrb8Kp2z4%2BtEgNfm9sU%3D&product=jira)
 2. Click **Get app**, choose your site, then click **Install**. If the dialog keeps spinning, refresh the page after about 20 seconds. The app is usually already installed; check **Jira → Apps → Tiko** in the left sidebar.
@@ -18,6 +30,7 @@ Jira → **Create space / project → Service management → General service man
 3. **Who handles what:** click **Testing alone? Make me every assignee**. You become the assignee for every team and the service desk lead.
 4. Set **Hours before reminding** to `0` so you can test reminders right away.
 5. Click **Save settings**. Under **Load example requests**, click **All examples**, or load one team's pack.
+6. **Optional, 1 min, makes Jira itself refuse an early close:** Project settings → **Workflows** → **Edit workflow** on the workflow your requests use → click the transition into **Done** (for example *Mark as done*) → **Rules** → **Validate details** → **+** → pick **Only the requester closes it (Tiko)** → **Add** → **Update workflow**. Section 6c shows what it does.
 
 **You should see** (about 40–60 seconds to create, then a few seconds to route; click **Refresh** on the Requests tab):
 - **18 requests**: IT 3 · People / HR 4 · Finance 3 · Legal 3 · Facilities 5
@@ -60,7 +73,10 @@ The checks a legal team runs on every contract are written down once: **Apps →
 4. **Check looks right** records that the legal team agreed. That does not close anything: the request still closes only when the requester confirms.
 
 ## 6c. Someone closes it before the requester confirms (1 min)
-Move any open Tiko request straight to **Done** in Jira as a different user, or let an automation rule, bot or AI agent do it. Tiko moves it back to waiting, labels it `tiko-agent-closed` (an app account) or `tiko-closed-early` (a person), and asks the requester. The Overview counts **Closed by AI agents · confirmed · sent back**. If the requester closes it themselves, that counts as their confirmation.
+- **With the validator from step 3.6:** open any request Tiko tracks and move it to **Done** from the status menu. Jira refuses: *"Only the person who asked can close this request. Press Done in the Tiko panel and Tiko will ask them; it closes when they confirm."* The same happens through the REST API, so an automation rule, a bot or an AI agent can't close it either. When the requester presses **Yes, it's sorted**, Tiko opens the way for that one close and shuts it again. Requests Tiko doesn't track are not affected.
+- **Without the validator:** the close goes through, and Tiko moves it back to waiting within seconds, labels it `tiko-agent-closed` (an app account) or `tiko-closed-early` (a person), and asks the requester. The Overview counts **Closed by AI agents · confirmed · sent back**.
+
+If the requester closes it themselves (without the validator), that counts as their confirmation.
 
 ## 7. MCP tools (optional)
 The app exposes `report-repair`, `list-repairs`, `get-repair` and `confirm-repair` through the Atlassian Rovo MCP server (`rovo:mcp` module). Any MCP client connected to your site (for example the chat tool employees already use) can raise and confirm requests, with JSM as the system of record. See `skill.md` in the repo.
@@ -77,6 +93,8 @@ After steps 4 and 5: **Marked done by teams 2 · Confirmed by requesters 2 · Se
 - Contract checks read **.docx** and **.txt** attachments, or the request text. PDFs and scans are not read yet: attach a .docx or paste the text. Very long contracts are cut at 24,000 characters.
 - A contract check is a first pass so the legal team doesn't start from zero. It is **not legal advice**; the legal team decides.
 - Rovo starts a contract check when someone presses the button or asks Tiko in chat; it doesn't run by itself when the request arrives.
+- An admin adds the validator to each workflow by hand (step 3.6). Tiko doesn't edit workflows itself, so it doesn't ask for workflow admin permission.
+- **Remove the validator before uninstalling Tiko.** Jira treats a validator from an uninstalled app as failed, so the Done transition would be blocked for everyone.
 - Not for emergencies. Tiko never gives medical or safety advice.
 
 ## Permissions and what Tiko changes on your site
@@ -87,10 +105,10 @@ After steps 4 and 5: **Marked done by teams 2 · Confirmed by requesters 2 · Se
 | read:servicedesk-request, write:servicedesk-request | Raise example and Rovo requests; post customer-visible and internal comments |
 | storage:app | Keep each request's routing, playbook steps and history in Forge storage |
 
-Tiko creates **no projects, fields or workflows**. It adds labels (`tiko`, `tiko-<team>`, `tiko-<urgency>`, `tiko-sop-…`, `tiko-reopened`, `tiko-agent-closed`, `tiko-closed-early`, `tiko-contract-checked`) and comments signed "— Tiko". **Remove example requests** deletes only the example requests it created; **Clear tracked requests** makes it forget its records. Uninstalling removes its storage.
+Tiko creates **no projects, fields or workflows**. It sets one issue property, `tiko-close`, on requests it tracks (read by its workflow validator). It adds labels (`tiko`, `tiko-<team>`, `tiko-<urgency>`, `tiko-sop-…`, `tiko-reopened`, `tiko-agent-closed`, `tiko-closed-early`, `tiko-contract-checked`) and comments signed "— Tiko". **Remove example requests** deletes only the example requests it created; **Clear tracked requests** makes it forget its records. Uninstalling removes its storage.
 
 ## AI and cost
 No external servers and no egress: data never leaves your Atlassian site. The Rovo agent, including contract checks and translations, runs on your site's own Rovo and its Rovo allowance. Forge LLM (billed to the app developer) is **off by default** and not needed for any step in this guide.
 
 ## Removing it
-Settings → Apps → Manage apps → Tiko → Uninstall. Delete the sample requests from the project if you want.
+If you added the validator in step 3.6, remove it from the workflow first. Then Settings → Apps → Manage apps → Tiko → Uninstall. Delete the sample requests from the project if you want.

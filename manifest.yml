@@ -24,6 +24,15 @@ modules:
     - key: xiaolin-llm
       model:
         - claude
+  jira:workflowValidator:
+    - key: tiko-requester-closes
+      name: Only the requester closes it (Tiko)
+      description: Add this to the transitions into Done or Resolved. While Tiko tracks a request, nobody can close it, not a person, a rule, a bot or an AI agent, until the person who asked confirms it in the portal. Requests Tiko doesn't track are not affected.
+      expression: "issue.properties['tiko-close']?.allowed != false"
+      errorMessage: "Only the person who asked can close this request. Press Done in the Tiko panel and Tiko will ask them; it closes when they confirm."
+      projectTypes:
+        - company-managed
+        - team-managed
   jira:issuePanel:
     - key: xiaolin-issue-panel
       resource: issue-panel

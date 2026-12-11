@@ -208,6 +208,9 @@ function Settings({ onSaved }) {
           <Toggle id="ai" isChecked={form.aiEnabled} onChange={() => setForm({ ...form, aiEnabled: !form.aiEnabled })} />
           <Label labelFor="ai">Use Forge LLM for triage (off = keyword rules only)</Label>
         </Inline>
+        <SectionMessage appearance="information" title="Make Jira itself refuse an early close (recommended)">
+          <Text>Tiko ships a workflow validator, "Only the requester closes it (Tiko)". Add it to the transitions into Done or Resolved in this project's workflow (Project settings → Workflows → edit → the transition → Rules → Validate details). Then nobody can close a request Tiko tracks, not a person, an automation rule or an AI agent, until the requester confirms. Without it, Tiko moves an early close back and asks the requester.</Text>
+        </SectionMessage>
       </Stack>
       <Stack space="space.100">
         <Heading size="small">4. Contract checks</Heading>
