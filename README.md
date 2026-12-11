@@ -21,7 +21,7 @@ Employees say what they need in one sentence, in any language: on the portal, by
 
 ## Why
 - Every service desk has the same gap: a request is closed when the *assignee* says it's done. Nobody asks the person who raised it.
-- Service desk teams have asked Atlassian for this for years: letting the customer accept a resolution before it closes was first asked in 2013 ([JSDCLOUD-53](https://jira.atlassian.com/browse/JSDCLOUD-53)); making the customer give a reason when closing has 532 votes, open since 2017 ([JSDCLOUD-4922](https://jira.atlassian.com/browse/JSDCLOUD-4922)). Admins still build it by hand.
+- Service desk teams have asked Atlassian for this for years: letting the customer accept a resolution before it closes was first asked in 2013 ([JSDCLOUD-53](https://jira.atlassian.com/browse/JSDCLOUD-53)). Atlassian's answer (2016) was portal buttons for workflow transitions, which an admin wires into each workflow by hand. Making the customer give a reason when closing has 532 votes, open since 2017 ([JSDCLOUD-4922](https://jira.atlassian.com/browse/JSDCLOUD-4922)). Tiko needs no workflow changes, confirms step by step, and catches closes by people, bots and AI agents.
 - Rovo agents can't read work-item attachments on their own yet ([JRACLOUD-97952](https://jira.atlassian.com/browse/JRACLOUD-97952)), and JSM has no built-in translation. Tiko reads .docx contracts in a Forge action and hands them to its Rovo agent.
 - Routing uses rules and spends no AI credits. Rovo runs only when someone asks for a contract check.
 - AI agents are now resolving service requests on their own. Someone still has to say "yes, that worked". **Agents shouldn't grade their own homework.**

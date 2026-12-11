@@ -229,7 +229,7 @@ function Settings({ onSaved }) {
         </Inline>
       </Stack>
       <Stack space="space.100">
-        <Heading size="small">5. Start over</Heading>
+        <Heading size="small">6. Start over</Heading>
         <Text>Remove example requests deletes only the Jira requests Tiko created from example packs. Clear tracked requests makes Tiko forget everything it tracks; Jira requests stay.</Text>
         <Inline space="space.100" shouldWrap>
           <Button appearance="danger" isDisabled={busy} onClick={async () => { setBusy(true); const r = await invoke('removeSamples'); setBusy(false); setMsg(r.ok ? { appearance: r.data.failed.length ? 'warning' : 'success', text: `Deleted ${r.data.deleted} example requests.${r.data.failed.length ? ` Could not delete: ${r.data.failed.join(', ')} (you need permission to delete issues).` : ''}` } : { appearance: 'error', text: r.error }); if (r.ok) onSaved(); }}>Remove example requests</Button>
