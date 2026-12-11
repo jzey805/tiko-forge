@@ -15,6 +15,7 @@ export const SAMPLE_PACKS = {
       { summary: 'New starter joins on Monday and has no laptop or badge yet', description: 'Priya, product designer, level 3. Manager: Tom.' },
       { summary: 'My payslip is missing last month\'s overtime', description: 'Worked 6 extra hours on the stock take weekend.' },
       { summary: '我想查一下今年还剩几天年假', description: '市场部' },
+      { summary: "Jordan's last day is Friday", description: 'Account manager, leaving the company. Laptop and badge need to come back.' },
     ],
   },
   finance: {
@@ -40,6 +41,7 @@ export const SAMPLE_PACKS = {
       { summary: 'Kitchen tap on level 2 is leaking', description: 'Water pooling under the sink.' },
       { summary: 'Burning smell from a power socket near desk 14', description: 'Level 4, next to the windows.' },
       { summary: '3楼靠窗那边空调太热了', description: '下午特别明显' },
+      { summary: 'Design team is moving desks to level 4 next week', description: '8 people, need screens and badge access on the new floor.' },
     ],
   },
 };

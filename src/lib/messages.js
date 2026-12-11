@@ -82,3 +82,38 @@ export function internalTriage(t) {
 export function internalNeedHelp({ assigneeName, note }) {
   return `${assigneeName || 'The assignee'} asked for help${note ? `: "${note}"` : '.'} Urgency raised; service desk lead notified.`;
 }
+
+// ---- SOP (playbook) messages ----
+function stepLine(s, l) {
+  const who = s.assignee?.displayName || teamLabel(s.team, l);
+  return l === 'zh' ? `· ${s.zh || s.title}（${teamLabel(s.team, 'zh')} · ${who}）` : `· ${s.title} (${teamLabel(s.team)} · ${who})`;
+}
+
+export function notedPlaybook({ key, label, zh, steps, language }) {
+  const l = lang(language);
+  if (l === 'zh') {
+    return `收到，编号 ${key}。这是「${zh || label}」流程，我已经拆成 ${steps.length} 步派给各部门：\n${steps.map((s) => stepLine(s, 'zh')).join('\n')}\n每一步办好后我都会来问您。每一步您都确认了，才算完成。\n${SIGN.zh}`;
+  }
+  return `Got it — ${key}. This is the "${label}" procedure, so I've split it into ${steps.length} steps:\n${steps.map((s) => stepLine(s, 'en')).join('\n')}\nI'll check with you as each step is done. It's only closed when you've confirmed every step.\n${SIGN.en}`;
+}
+
+export function askStep({ key, step, who, language }) {
+  const l = lang(language);
+  if (l === 'zh') return `${who || teamLabel(step.team, 'zh')}说「${step.zh || step.title}」已经办好了（${key}）。真的好了吗？请在服务门户的清单里点 ✓ 或 ✗。\n${SIGN.zh}`;
+  return `${who || teamLabel(step.team)} says "${step.title}" is done (${key}). Is it? Tick ✓ or ✗ on the checklist in the portal.\n${SIGN.en}`;
+}
+
+export function stepReopened({ key, step, language }) {
+  const l = lang(language);
+  if (l === 'zh') return `收到，「${step.zh || step.title}」还没好，已退回给${teamLabel(step.team, 'zh')}（第 ${step.attempts} 次）。其他已确认的步骤不受影响。\n${SIGN.zh}`;
+  return `Got it — "${step.title}" isn't sorted yet, so it's back with ${teamLabel(step.team)} (attempt ${step.attempts}). Steps you already confirmed stay confirmed.\n${SIGN.en}`;
+}
+
+export function useChecklist({ language }) {
+  if (lang(language) === 'zh') return `这个请求有好几步。请在服务门户的清单里告诉我哪一步还没好（点 ✗），我就退回给对应的部门。\n${SIGN.zh}`;
+  return `This request has several steps. Use the checklist in the portal to tell me which one isn't sorted (tap ✗), and I'll send just that step back.\n${SIGN.en}`;
+}
+
+export function internalPlaybook({ label, steps }) {
+  return `Xiaolin SOP · ${label} · ${steps.length} steps:\n${steps.map((s) => `- ${s.title} → ${teamLabel(s.team)}${s.assignee?.displayName ? ` (${s.assignee.displayName})` : ' (unassigned)'}`).join('\n')}`;
+}

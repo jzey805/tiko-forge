@@ -3,6 +3,7 @@
 // but only the person who asked can close it.
 import { classify, interpretReply } from './classify.js';
 import * as M from './messages.js';
+import { PLAYBOOKS, matchPlaybook, buildSteps } from './playbooks.js';
 
 export const STAGES = {
   dispatched: 'Dispatched',
@@ -84,6 +85,26 @@ export async function triageIssue(deps, issueKey, { force = false } = {}) {
     return ticket;
   }
 
+  // An SOP request: split into steps, one per team, each confirmed by the requester.
+  const playbook = matchPlaybook(text);
+  if (playbook) {
+    const pb = PLAYBOOKS[playbook];
+    triage.team = pb.owner;
+    triage.category = pb.label;
+    ticket.playbook = playbook;
+    ticket.steps = buildSteps(playbook, (team) => pickTechnician(settings, team));
+    ticket.stage = 'dispatched';
+    const owner = pickTechnician(settings, pb.owner);
+    ticket.technician = owner;
+    ticket.history.push(event(deps, 'triaged', 'xiaolin', `SOP: ${pb.label} · ${ticket.steps.length} steps · ${triage.urgency}`));
+    if (owner?.accountId) await safe(() => deps.jira.assign(issue.key, owner.accountId));
+    await safe(() => deps.jira.addLabels(issue.key, ['xiaolin', `xl-sop-${playbook}`, `xl-${triage.urgency}`]));
+    await safe(() => deps.jira.internalComment(issue.key, M.internalPlaybook({ label: pb.label, steps: ticket.steps })));
+    await safe(() => deps.jira.publicComment(issue.key, M.notedPlaybook({ key: issue.key, label: pb.label, zh: pb.zh, steps: ticket.steps, language: triage.language })));
+    await deps.store.saveTicket(ticket);
+    return ticket;
+  }
+
   const tech = pickTechnician(settings, triage.team);
   ticket.stage = 'dispatched';
   ticket.technician = tech;
@@ -110,6 +131,7 @@ export class FlowError extends Error {}
 
 export async function markFixed(deps, issueKey, actor = {}) {
   const ticket = requireTicket(await deps.store.getTicket(issueKey), issueKey);
+  if (ticket.steps) throw new FlowError(`${issueKey} is an SOP request: mark each step done instead.`);
   if (!OPEN_STAGES.includes(ticket.stage)) {
     throw new FlowError(`${issueKey} is "${STAGES[ticket.stage]}", so it can't be marked done now.`);
   }
@@ -122,6 +144,68 @@ export async function markFixed(deps, issueKey, actor = {}) {
   await safe(() =>
     deps.jira.publicComment(issueKey, M.askRequester({ key: issueKey, assigneeName: ticket.technician?.displayName || actor.name, attempt: ticket.attempts, language: ticket.triage.language })),
   );
+  await deps.store.saveTicket(ticket);
+  return ticket;
+}
+
+// ---- SOP steps ----
+function findStep(ticket, stepId) {
+  const step = (ticket.steps || []).find((x) => x.id === stepId);
+  if (!step) throw new FlowError(`Step "${stepId}" is not part of ${ticket.key}.`);
+  return step;
+}
+
+async function closeIfAllConfirmed(deps, ticket) {
+  if (!ticket.steps.every((x) => x.status === 'confirmed')) return false;
+  ticket.stage = 'verified';
+  ticket.verifiedAt = deps.now().toISOString();
+  ticket.history.push(event(deps, 'resident_verified', ticket.reporterName || 'requester', 'every step confirmed'));
+  await safe(() => deps.jira.transitionTo(ticket.key, 'done'));
+  await safe(() => deps.jira.publicComment(ticket.key, M.thanksVerified({ key: ticket.key, language: ticket.triage.language })));
+  return true;
+}
+
+// A team marks its own step done. The requester is asked to confirm that step.
+export async function markStepDone(deps, issueKey, stepId, actor = {}) {
+  const ticket = requireTicket(await deps.store.getTicket(issueKey), issueKey);
+  const step = findStep(ticket, stepId);
+  if (step.status !== 'open') throw new FlowError(`"${step.title}" is already ${step.status}.`);
+  step.status = 'done';
+  step.doneAt = deps.now().toISOString();
+  ticket.history.push(event(deps, 'step_done', actor.name || step.assignee?.displayName || step.team, step.title));
+  if (ticket.steps.every((x) => x.status !== 'open')) {
+    ticket.stage = 'awaiting_resident';
+    ticket.fixedAt = deps.now().toISOString();
+    ticket.lastNudgeAt = ticket.fixedAt;
+    ticket.remindersSent = 0;
+  }
+  await safe(() => deps.jira.publicComment(issueKey, M.askStep({ key: issueKey, step, who: actor.name || step.assignee?.displayName, language: ticket.triage.language })));
+  await deps.store.saveTicket(ticket);
+  return ticket;
+}
+
+// The requester confirms one step, or sends it back to that team.
+export async function confirmStep(deps, issueKey, stepId, { actorId, ok, note = '', via = 'portal' }) {
+  const ticket = requireTicket(await deps.store.getTicket(issueKey), issueKey);
+  if (ticket.reporterId && actorId !== ticket.reporterId) throw new FlowError('Only the person who raised this request can confirm it.');
+  const step = findStep(ticket, stepId);
+  if (step.status !== 'done') throw new FlowError(`"${step.title}" isn't waiting for your confirmation.`);
+  if (ok) {
+    step.status = 'confirmed';
+    step.confirmedAt = deps.now().toISOString();
+    ticket.history.push(event(deps, 'step_confirmed', ticket.reporterName || 'requester', step.title));
+    if (!(await closeIfAllConfirmed(deps, ticket)) && ticket.steps.every((x) => x.status !== 'open')) ticket.stage = 'awaiting_resident';
+  } else {
+    step.status = 'open';
+    step.attempts += 1;
+    step.doneAt = null;
+    ticket.attempts = Math.max(ticket.attempts, step.attempts);
+    ticket.stage = 'reopened';
+    ticket.history.push(event(deps, 'step_reopened', ticket.reporterName || 'requester', `${step.title}${note ? ` — ${note}` : ''}`));
+    await safe(() => deps.jira.addLabels(issueKey, ['xl-reopened']));
+    await safe(() => deps.jira.internalComment(issueKey, `"${step.title}" sent back to ${step.assignee?.displayName || step.team} by the requester${note ? `: "${note}"` : '.'}`));
+    await safe(() => deps.jira.publicComment(issueKey, M.stepReopened({ key: issueKey, step, language: ticket.triage.language })));
+  }
   await deps.store.saveTicket(ticket);
   return ticket;
 }
@@ -147,6 +231,14 @@ export async function residentAnswer(deps, issueKey, { actorId, fixed, note = ''
   const ticket = requireTicket(await deps.store.getTicket(issueKey), issueKey);
   if (ticket.reporterId && actorId !== ticket.reporterId) {
     throw new FlowError('Only the person who raised this request can confirm it.');
+  }
+  if (ticket.steps) {
+    const waiting = ticket.steps.filter((x) => x.status === 'done');
+    if (!waiting.length) throw new FlowError(`${issueKey} has no steps waiting for your confirmation yet.`);
+    if (!fixed) throw new FlowError('Tell me which step is not sorted: use the checklist on the request page, or name the step.');
+    let t = ticket;
+    for (const x of waiting) t = await confirmStep(deps, issueKey, x.id, { actorId, ok: true, note, via });
+    return t;
   }
   const canAnswer = ticket.stage === 'awaiting_resident' || (ticket.stage === 'closed_unconfirmed' && !fixed);
   if (!canAnswer) {
@@ -182,15 +274,24 @@ export async function residentAnswer(deps, issueKey, { actorId, fixed, note = ''
 export async function handleComment(deps, issueKey, comment) {
   const text = (comment.text || '').trim();
   if (!text) return { ignored: 'empty' };
-  if (comment.authorType === 'app' || text.includes(M.SIGN.en) || text.includes(M.SIGN.zh) || text.startsWith('Xiaolin triage')) {
+  if (comment.authorType === 'app' || text.includes(M.SIGN.en) || text.includes(M.SIGN.zh) || text.startsWith('Xiaolin triage') || text.startsWith('Xiaolin SOP')) {
     return { ignored: 'own comment' };
   }
   const ticket = await deps.store.getTicket(issueKey);
   if (!ticket) return { ignored: 'not tracked' };
   if (ticket.reporterId && comment.authorId !== ticket.reporterId) return { ignored: 'not the requester' };
-  if (!['awaiting_resident', 'closed_unconfirmed'].includes(ticket.stage)) return { ignored: `stage ${ticket.stage}` };
+  const sopWaiting = ticket.steps && ticket.steps.some((x) => x.status === 'done');
+  if (!sopWaiting && !['awaiting_resident', 'closed_unconfirmed'].includes(ticket.stage)) return { ignored: `stage ${ticket.stage}` };
 
   const verdict = await interpretReply(text, deps.llmChat);
+  if (ticket.steps) {
+    if (verdict === 'fixed' && ticket.steps.some((x) => x.status === 'done')) {
+      await residentAnswer(deps, issueKey, { actorId: comment.authorId, fixed: true, note: text.slice(0, 300), via: 'reply' });
+      return { verdict };
+    }
+    await safe(() => deps.jira.publicComment(issueKey, M.useChecklist({ language: ticket.triage.language })));
+    return { verdict: 'checklist' };
+  }
   if (verdict === 'unclear' || (verdict === 'fixed' && ticket.stage === 'closed_unconfirmed')) {
     if (verdict === 'unclear') await safe(() => deps.jira.publicComment(issueKey, M.unclearReply({ language: ticket.triage.language })));
     return { verdict };
@@ -264,7 +365,7 @@ function hoursBetween(a, b) {
 // The numbers a service desk lead actually needs: how many "done" requests were really done.
 export function metrics(tickets) {
   const repairs = tickets.filter((t) => t.stage !== 'not_repair');
-  const techSaidFixed = repairs.filter((t) => t.history.some((h) => h.type === 'technician_fixed'));
+  const techSaidFixed = repairs.filter((t) => t.history.some((h) => h.type === 'technician_fixed') || (t.steps && t.steps.every((x) => x.status !== 'open')) || (t.steps && t.stage === 'verified'));
   const verified = repairs.filter((t) => t.stage === 'verified');
   const reopenedEver = repairs.filter((t) => t.attempts > 1);
   const firstTime = verified.filter((t) => t.attempts === 1);

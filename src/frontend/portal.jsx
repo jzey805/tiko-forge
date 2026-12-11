@@ -1,6 +1,6 @@
 // Requester view on the JSM portal request page: where the request is, and "is it really done?".
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Stack, Inline, Text, Heading, Button, SectionMessage, Spinner, TextArea, Label, ProgressTracker } from '@forge/react';
+import ForgeReconciler, { Box, Stack, Inline, Text, Heading, Button, SectionMessage, Spinner, TextArea, Label, ProgressTracker, Lozenge, xcss } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
 function steps(ticket) {
@@ -15,6 +15,40 @@ function steps(ticket) {
   const labels = { noted: 'Noted', dispatched: ticket.technician?.displayName ? `With ${ticket.technician.displayName.split(' ')[0]}` : `With ${ticket.teamLabel || 'the team'}`, fixed: 'They say done', confirmed: 'You confirm' };
   const current = order.find((k) => !reached[k]);
   return order.map((k) => ({ id: k, label: labels[k], percentageComplete: reached[k] ? 100 : 0, status: reached[k] ? 'visited' : k === current ? 'current' : 'unvisited' }));
+}
+
+const row = xcss({ padding: 'space.100', borderRadius: 'border.radius.100', backgroundColor: 'color.background.neutral.subtle' });
+const TEAM_TEXT = { it: 'IT', hr: 'People / HR', finance: 'Finance', legal: 'Legal', facilities: 'Facilities', general: 'General' };
+
+function StepRow({ st, canAnswer, busy, onAnswer }) {
+  const [saying, setSaying] = useState(false);
+  const [note, setNote] = useState('');
+  const badge = st.status === 'confirmed' ? <Lozenge appearance="success">confirmed</Lozenge> : st.status === 'done' ? <Lozenge appearance="new">they say done</Lozenge> : <Lozenge>in progress</Lozenge>;
+  return (
+    <Box xcss={row}>
+      <Stack space="space.075">
+        <Inline space="space.100" alignBlock="center" spread="space-between">
+          <Text>{`${st.title} · ${TEAM_TEXT[st.team] || st.team}`}</Text>
+          {badge}
+        </Inline>
+        {st.status === 'done' && canAnswer && !saying && (
+          <Inline space="space.100">
+            <Button appearance="primary" isDisabled={busy} onClick={() => onAnswer(st.id, true, '')}>✓ Yes, sorted</Button>
+            <Button appearance="danger" isDisabled={busy} onClick={() => setSaying(true)}>✗ Not yet</Button>
+          </Inline>
+        )}
+        {saying && (
+          <Stack space="space.075">
+            <TextArea placeholder="What's missing? (optional)" onChange={(e) => setNote(e.target.value)} />
+            <Inline space="space.100">
+              <Button appearance="danger" isDisabled={busy} onClick={() => { setSaying(false); onAnswer(st.id, false, note); }}>Send this step back</Button>
+              <Button appearance="subtle" onClick={() => setSaying(false)}>Cancel</Button>
+            </Inline>
+          </Stack>
+        )}
+      </Stack>
+    </Box>
+  );
 }
 
 function App() {
@@ -42,6 +76,29 @@ function App() {
   if (ticket === undefined && !error) return <Spinner label="Loading" />;
   if (!ticket) return <Text>Xiaolin is routing your request. Refresh in a moment to see who has it.</Text>;
   if (ticket.stage === 'not_repair') return <Text>This was passed to the service desk.</Text>;
+
+  if (ticket.steps) {
+    const confirmed = ticket.steps.filter((x) => x.status === 'confirmed').length;
+    const onAnswer = async (stepId, ok, note) => {
+      setBusy(true);
+      setError(null);
+      const res = await invoke('confirmStep', { stepId, ok, note });
+      setBusy(false);
+      if (res.ok) setTicket(res.data);
+      else setError(res.error);
+    };
+    return (
+      <Stack space="space.150">
+        {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
+        <Heading size="medium">{`${ticket.playbookLabel}: ${confirmed} of ${ticket.steps.length} confirmed`}</Heading>
+        <Text>Each team says when its step is done. You confirm each one. It is only finished when you have confirmed every step.</Text>
+        {ticket.steps.map((st) => (
+          <StepRow key={st.id} st={st} canAnswer={ticket.viewerIsResident} busy={busy} onAnswer={onAnswer} />
+        ))}
+        {ticket.stage === 'verified' && <SectionMessage appearance="success" title="All done"><Text>You confirmed every step. Thank you.</Text></SectionMessage>}
+      </Stack>
+    );
+  }
 
   return (
     <Stack space="space.200">

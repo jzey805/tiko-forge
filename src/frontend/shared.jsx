@@ -25,6 +25,9 @@ export const EVENT_TEXT = {
   reassigned: 'Assignee changed',
   reminder_sent: 'Reminder sent to requester',
   closed_unconfirmed: 'Closed without requester confirmation',
+  step_done: 'Step done',
+  step_confirmed: 'Requester confirmed step',
+  step_reopened: 'Requester sent a step back',
 };
 
 export function UrgencyLozenge({ urgency }) {

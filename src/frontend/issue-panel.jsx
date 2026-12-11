@@ -1,10 +1,36 @@
 // Assignee view inside the Jira issue: what Xiaolin understood, and two big buttons.
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Box, Stack, Inline, Text, Heading, Button, SectionMessage, Spinner, TextArea, Label, List, ListItem, xcss } from '@forge/react';
+import ForgeReconciler, { Box, Stack, Inline, Text, Heading, Button, SectionMessage, Spinner, TextArea, Label, List, ListItem, Lozenge, DynamicTable, xcss } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { UrgencyLozenge, StageLozenge, EVENT_TEXT, when } from './shared.jsx';
 
 const card = xcss({ padding: 'space.150', borderRadius: 'border.radius.200', backgroundColor: 'color.background.neutral.subtle', borderWidth: 'border.width', borderStyle: 'solid', borderColor: 'color.border' });
+
+const STEP_APPEARANCE = { open: 'default', done: 'new', confirmed: 'success' };
+const STEP_TEXT = { open: 'to do', done: 'waiting for requester', confirmed: 'confirmed' };
+const TEAM_TEXT = { it: 'IT', hr: 'People / HR', finance: 'Finance', legal: 'Legal', facilities: 'Facilities', general: 'General' };
+
+function StepChecklist({ ticket, busy, onDone }) {
+  const head = { cells: ['Step', 'Team', 'Who', 'Status', ''].map((c) => ({ key: c || 'act', content: c })) };
+  const rows = ticket.steps.map((st) => ({
+    key: st.id,
+    cells: [
+      { key: 't', content: st.title },
+      { key: 'team', content: TEAM_TEXT[st.team] || st.team },
+      { key: 'who', content: st.assignee?.displayName || 'unassigned' },
+      { key: 's', content: <Lozenge appearance={STEP_APPEARANCE[st.status]}>{`${STEP_TEXT[st.status]}${st.attempts > 1 ? ` · attempt ${st.attempts}` : ''}`}</Lozenge> },
+      { key: 'a', content: st.status === 'open' ? <Button appearance="primary" isDisabled={busy} onClick={() => onDone(st.id)}>Done</Button> : '' },
+    ],
+  }));
+  const confirmed = ticket.steps.filter((x) => x.status === 'confirmed').length;
+  return (
+    <Stack space="space.100">
+      <Heading size="xsmall">{`SOP: ${ticket.playbookLabel} · ${confirmed} of ${ticket.steps.length} confirmed by the requester`}</Heading>
+      <Text>Each team marks only its own step done. The requester confirms each step; the request closes when every step is confirmed.</Text>
+      <DynamicTable head={head} rows={rows} />
+    </Stack>
+  );
+}
 
 function App() {
   const [ticket, setTicket] = useState(undefined);
@@ -39,7 +65,7 @@ function App() {
   }
 
   const t = ticket.triage || {};
-  const open = ['dispatched', 'needs_help', 'reopened'].includes(ticket.stage);
+  const open = !ticket.steps && ['dispatched', 'needs_help', 'reopened'].includes(ticket.stage);
 
   return (
     <Stack space="space.200">
@@ -54,13 +80,14 @@ function App() {
         <Stack space="space.075">
           <Heading size="xsmall">What Xiaolin understood</Heading>
           <Text>{t.summaryEn || ticket.text}</Text>
-          <Text>Team: {ticket.teamLabel} · {ticket.category} · Location: {t.location || 'not given'} · Language: {t.language}</Text>
+          <Text>Team: {ticket.teamLabel} · {ticket.playbookLabel ? `SOP: ${ticket.playbookLabel}` : ticket.category} · Location: {t.location || 'not given'} · Language: {t.language}</Text>
           <Text>Why: {t.reason}</Text>
           <Text>Confidence {Math.round((t.confidence || 0) * 100)}% · {t.source === 'llm' ? 'Forge LLM' : 'keyword rules'}</Text>
           <Text>Assignee: {ticket.technician?.displayName || 'not assigned — set one in Xiaolin settings'}</Text>
         </Stack>
       </Box>
 
+      {ticket.steps && <StepChecklist ticket={ticket} busy={busy} onDone={(stepId) => call('markStepDone', { stepId })} />}
       {open && !helpOpen && (
         <Inline space="space.100">
           <Button appearance="primary" isDisabled={busy} onClick={() => call('markFixed')}>Done</Button>
@@ -77,7 +104,7 @@ function App() {
           </Inline>
         </Stack>
       )}
-      {ticket.stage === 'awaiting_resident' && (
+      {ticket.stage === 'awaiting_resident' && !ticket.steps && (
         <SectionMessage appearance="information" title="Waiting for the requester">
           <Text>You said it's done. It closes only when the requester confirms — agents (human or AI) don't grade their own homework. If they say it's not sorted, it comes straight back to you.</Text>
         </SectionMessage>

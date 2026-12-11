@@ -5,6 +5,7 @@ import { deps, store, appAccountId, adfToText } from './lib/forge-deps.js';
 import { TEAMS } from './lib/classify.js';
 import { kvs } from '@forge/kvs';
 import { SAMPLE_PACKS, ALL_SAMPLES } from './lib/samples.js';
+import { PLAYBOOKS } from './lib/playbooks.js';
 
 // ---------------- product event triggers ----------------
 
@@ -82,6 +83,9 @@ function publicTicket(t, viewerId) {
     history: t.history,
     text: t.text,
     viewerIsResident: !!viewerId && viewerId === t.reporterId,
+    playbook: t.playbook || null,
+    playbookLabel: t.playbook ? PLAYBOOKS[t.playbook]?.label : null,
+    steps: t.steps || null,
     reporterName: t.reporterName,
   };
 }
@@ -93,6 +97,16 @@ resolver.define('triageNow', wrap(async (req) => publicTicket(await F.triageIssu
 resolver.define('markFixed', wrap(async (req) => {
   const name = await displayName(req.context.accountId);
   return publicTicket(await F.markFixed(deps('app'), issueKeyFrom(req), { name }), req.context.accountId);
+}));
+
+resolver.define('markStepDone', wrap(async (req) => {
+  const name = await displayName(req.context.accountId);
+  return publicTicket(await F.markStepDone(deps('app'), issueKeyFrom(req), req.payload?.stepId, { name }), req.context.accountId);
+}));
+
+resolver.define('confirmStep', wrap(async (req) => {
+  const t = await F.confirmStep(deps('app'), issueKeyFrom(req), req.payload?.stepId, { actorId: req.context.accountId, ok: !!req.payload?.ok, note: req.payload?.note || '', via: 'portal' });
+  return publicTicket(t, req.context.accountId);
 }));
 
 resolver.define('needHelp', wrap(async (req) => {
@@ -234,6 +248,11 @@ function input(payload, name) {
 
 function line(t) {
   const tr = (TEAMS[t.triage?.team] || TEAMS.general).label;
+  if (t.steps) {
+    const c = t.steps.filter((x) => x.status === 'confirmed').length;
+    const pending = t.steps.filter((x) => x.status !== 'confirmed').map((x) => `${x.title} (${x.status})`).join('; ');
+    return `${t.key} · SOP ${PLAYBOOKS[t.playbook]?.label || ''} · ${c}/${t.steps.length} steps confirmed · ${F.STAGES[t.stage]}${pending ? ` · still open: ${pending}` : ''} · "${(t.text || '').split('\n')[0].slice(0, 80)}"`;
+  }
   return `${t.key} · ${tr}${t.triage?.category ? ` / ${t.triage.category}` : ''} · ${t.triage?.urgency} · ${F.STAGES[t.stage]} · visit ${t.attempts}${t.technician?.displayName ? ` · ${t.technician.displayName}` : ''} · "${(t.text || '').split('\n')[0].slice(0, 80)}"`;
 }
 

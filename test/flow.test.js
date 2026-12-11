@@ -105,7 +105,7 @@ test('requester reply rules', () => {
 });
 
 test('full loop: route -> done -> requester says not yet -> back to team -> done -> confirmed', async () => {
-  const { deps, log } = fakeDeps({ issues: { 'XL-1': { summary: 'New starter joins on Monday and has no laptop or badge yet' } } });
+  const { deps, log } = fakeDeps({ issues: { 'XL-1': { summary: "My payslip is missing last month's overtime" } } });
   const t1 = await F.triageIssue(deps, 'XL-1');
   assert.equal(t1.stage, 'dispatched');
   assert.equal(t1.triage.team, 'hr');
@@ -120,7 +120,7 @@ test('full loop: route -> done -> requester says not yet -> back to team -> done
   // the assignee cannot close it; only the requester can
   await assert.rejects(() => F.residentAnswer(deps, 'XL-1', { actorId: 'hr-1', fixed: true }), /Only the person who raised/);
 
-  const t3 = await F.residentAnswer(deps, 'XL-1', { actorId: 'emp-1', fixed: false, note: 'laptop here, still no badge' });
+  const t3 = await F.residentAnswer(deps, 'XL-1', { actorId: 'emp-1', fixed: false, note: 'still missing 2 hours' });
   assert.equal(t3.stage, 'reopened');
   assert.equal(t3.attempts, 2);
   assert.ok(log.some((l) => l[0] === 'transition' && l[2] === 'open'));
@@ -192,4 +192,47 @@ test('summary repeated in description is shown once', async () => {
   const { deps } = fakeDeps({ issues: { 'XL-9': { summary: 'VPN is down', description: 'VPN is down' } } });
   const t = await F.triageIssue(deps, 'XL-9');
   assert.equal(t.text, 'VPN is down');
+});
+
+test('SOP: one sentence becomes a cross-team onboarding checklist; closes only when every step is confirmed', async () => {
+  const { deps, log } = fakeDeps({ issues: { 'XL-20': { summary: 'Priya joins on Monday as a product designer, level 3' } } });
+  const t = await F.triageIssue(deps, 'XL-20');
+  assert.equal(t.playbook, 'onboarding');
+  assert.equal(t.steps.length, 5);
+  assert.deepEqual([...new Set(t.steps.map((x) => x.team))].sort(), ['facilities', 'hr', 'it']);
+  assert.equal(t.steps.find((x) => x.id === 'laptop').assignee.accountId, 'it-1');
+  assert.equal(t.steps.find((x) => x.id === 'badge').assignee.accountId, 'fac-1');
+  assert.ok(log.some((l) => l[0] === 'public' && l[2].includes('5 steps')));
+  await assert.rejects(() => F.markFixed(deps, 'XL-20'), /mark each step done/);
+
+  for (const id of ['laptop', 'accounts', 'badge', 'desk', 'payroll']) await F.markStepDone(deps, 'XL-20', id, { name: 'someone' });
+  let cur = await deps.store.getTicket('XL-20');
+  assert.equal(cur.stage, 'awaiting_resident');
+
+  await assert.rejects(() => F.confirmStep(deps, 'XL-20', 'laptop', { actorId: 'it-1', ok: true }), /Only the person who raised/);
+  await F.confirmStep(deps, 'XL-20', 'laptop', { actorId: 'emp-1', ok: true });
+  await F.confirmStep(deps, 'XL-20', 'accounts', { actorId: 'emp-1', ok: true });
+  cur = await F.confirmStep(deps, 'XL-20', 'badge', { actorId: 'emp-1', ok: false, note: 'no badge yet' });
+  assert.equal(cur.stage, 'reopened');
+  assert.equal(cur.steps.find((x) => x.id === 'badge').status, 'open');
+  assert.equal(cur.steps.find((x) => x.id === 'laptop').status, 'confirmed');
+
+  await F.markStepDone(deps, 'XL-20', 'badge', { name: 'Lee' });
+  for (const id of ['badge', 'desk']) await F.confirmStep(deps, 'XL-20', id, { actorId: 'emp-1', ok: true });
+  cur = await deps.store.getTicket('XL-20');
+  assert.notEqual(cur.stage, 'verified');
+  cur = await F.confirmStep(deps, 'XL-20', 'payroll', { actorId: 'emp-1', ok: true });
+  assert.equal(cur.stage, 'verified');
+  assert.ok(log.some((l) => l[0] === 'transition' && l[1] === 'XL-20' && l[2] === 'done'));
+  const m = F.metrics([cur]);
+  assert.equal(m.verifiedByResident, 1);
+  assert.equal(m.reopened, 1);
+});
+
+test('SOP matching: leaver and team move', async () => {
+  const { deps } = fakeDeps({ issues: { 'XL-21': { summary: "Jordan's last day is Friday" }, 'XL-22': { summary: 'Design team is moving desks to level 4 next week' } } });
+  assert.equal((await F.triageIssue(deps, 'XL-21')).playbook, 'offboarding');
+  const mv = await F.triageIssue(deps, 'XL-22');
+  assert.equal(mv.playbook, 'office_move');
+  assert.equal(mv.triage.team, 'facilities');
 });
