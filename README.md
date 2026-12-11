@@ -1,4 +1,15 @@
-# Tiko: say it once, closed only when you confirm
+# Tiko: repeated work, one pipeline, closed only when you confirm
+
+Tiko turns the work every team repeats in Jira Service Management into one pipeline, with one rule: only the person who asked can close it.
+
+**Install link and a 12-minute testing guide:** [docs/JUDGES.md](docs/JUDGES.md) · Forge app for Jira Service Management, Rovo agent and MCP tools · Codegeist 2026, Apps for Business Teams
+
+![Jira refuses an early close](docs/img/jira-refuses-early-close.png)
+*With Tiko's workflow validator on, Jira itself refuses to close a request until the person who asked confirms it, for a person, an automation rule, a bot or an AI agent.*
+
+| A playbook splits one sentence into steps | The requester confirms each step | Rovo checks a contract against the legal team's list |
+|---|---|---|
+| ![Playbook steps](docs/img/playbook-steps.png) | ![Portal confirmation](docs/img/portal-confirm-steps.png) | ![Contract check](docs/img/contract-check.png) |
 
 **Build with context:** Tiko gives every team in Jira Service Management the context their requests are missing: whether the person who asked says it's actually done.
 
@@ -21,11 +32,10 @@ Employees say what they need in one sentence, in any language: on the portal, by
 
 ## Why
 - Every service desk has the same gap: a request is closed when the *assignee* says it's done. Nobody asks the person who raised it.
-- Service desk teams have asked Atlassian for this for years: letting the customer accept a resolution before it closes was first asked in 2013 ([JSDCLOUD-53](https://jira.atlassian.com/browse/JSDCLOUD-53)). Atlassian's answer (2016) was portal buttons for workflow transitions, which an admin wires into each workflow by hand. Making the customer give a reason when closing has 532 votes, open since 2017 ([JSDCLOUD-4922](https://jira.atlassian.com/browse/JSDCLOUD-4922)). Tiko needs no workflow changes, confirms step by step, and catches closes by people, bots and AI agents.
+- Service desk teams have asked Atlassian for this for years: letting the customer accept a resolution before it closes was first asked in 2013 ([JSDCLOUD-53](https://jira.atlassian.com/browse/JSDCLOUD-53)). Atlassian's answer (2016) was portal buttons for workflow transitions, which an admin wires into each workflow by hand. Making the customer give a reason when closing has 532 votes, open since 2017 ([JSDCLOUD-4922](https://jira.atlassian.com/browse/JSDCLOUD-4922)). Tiko works with any workflow as it is, confirms playbooks step by step, and adds one optional validator that makes Jira itself refuse an early close by a person, a bot or an AI agent.
 - Rovo agents can't read work-item attachments on their own yet ([JRACLOUD-97952](https://jira.atlassian.com/browse/JRACLOUD-97952)), and JSM has no built-in translation. Tiko reads .docx contracts in a Forge action and hands them to its Rovo agent.
 - Routing uses rules and spends no AI credits. Rovo runs only when someone asks for a contract check.
 - AI agents are now resolving service requests on their own. Someone still has to say "yes, that worked". **Agents shouldn't grade their own homework.**
-- Facilities is one of the clearest cases. In England, the median social landlord has 76.0% of tenants satisfied with repairs and 73.0% satisfied with how long they take (Tenant Satisfaction Measures 2025/26). Repairs are the most common complaint category at the Housing Ombudsman (Annual Complaints Review 2024-25).
 
 - Testing guide for judges: [docs/JUDGES.md](docs/JUDGES.md)
 - MCP skill: [skill.md](skill.md)

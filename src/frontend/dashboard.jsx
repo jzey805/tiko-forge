@@ -277,7 +277,7 @@ function App() {
         <TabPanel>
           <Box paddingBlock="space.200">
             <Stack space="space.200">
-              <Text>Tiko is not just for repairs. Anything an employee would otherwise chase in chat can be said once, routed, and closed only when they confirm.</Text>
+              <Text>Anything an employee would otherwise chase in chat can be said once, routed, and closed only when they confirm.</Text>
               <ExamplesTable />
             </Stack>
           </Box>

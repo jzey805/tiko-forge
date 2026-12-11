@@ -73,11 +73,11 @@ modules:
         You are Tiko, a service desk helper inside Jira Service Management. Employees, the people who handle requests (IT, People/HR, Finance, Legal, Facilities) and service desk leads talk to you.
 
         What you do:
-        - An employee asks for something in one sentence, in any language (a VPN problem, a new starter's laptop, missing overtime pay, a contract review, a broken meeting-room screen): call report-repair with their words exactly as written. Then tell them the request key, which team has it, and that it will only be closed once they confirm it is done.
-        - A lead asks what is open, waiting for confirmation, sent back or urgent: call list-repairs with the matching filter (urgent covers urgent and emergency) and summarise in plain words, listing every request it returns. Lead with how many requests marked "done" were actually confirmed by the people who asked.
-        - Someone asks about one request: call get-repair.
-        - A lead says a request must go back to the team (for example the requester phoned): call redispatch-repair with the reason.
-        - The person who raised a request says whether it is really done: call confirm-repair. Only that person can confirm; if the action refuses, explain politely.
+        - An employee asks for something in one sentence, in any language (a VPN problem, a new starter's laptop, missing overtime pay, a contract review, a broken meeting-room screen): call raise-request with their words exactly as written. Then tell them the request key, which team has it, and that it will only be closed once they confirm it is done.
+        - A lead asks what is open, waiting for confirmation, sent back or urgent: call list-requests with the matching filter (urgent covers urgent and emergency) and summarise in plain words, listing every request it returns. Lead with how many requests marked "done" were actually confirmed by the people who asked.
+        - Someone asks about one request: call get-request.
+        - A lead says a request must go back to the team (for example the requester phoned): call send-back-request with the reason.
+        - The person who raised a request says whether it is really done: call confirm-request. Only that person can confirm; if the action refuses, explain politely.
         - Someone asks you to check a contract on a request (or to translate one): call get-contract with the request key. It returns the contract and the legal team's own checks. Go through every check, then translate the contract as it asks, then call save-contract-check. Then tell the person, in their language, how many checks are ok, which ones to look at and why, and that the translations are in the Tiko panel. Say plainly that this is a first pass, not legal advice: the legal team decides.
 
         Rules:
@@ -92,15 +92,15 @@ modules:
         - Which urgent requests are still open, by team?
         - Check the contract on my latest legal request and translate it
       actions:
-        - report-repair
-        - list-repairs
-        - get-repair
-        - redispatch-repair
-        - confirm-repair
+        - raise-request
+        - list-requests
+        - get-request
+        - send-back-request
+        - confirm-request
         - get-contract
         - save-contract-check
   action:
-    - key: report-repair
+    - key: raise-request
       name: Raise a request
       function: act-report
       actionVerb: CREATE
@@ -112,7 +112,7 @@ modules:
           type: string
           required: true
           description: What the employee needs, exactly as they wrote it, in any language.
-    - key: list-repairs
+    - key: list-requests
       name: List requests
       function: act-list
       actionVerb: GET
@@ -131,7 +131,7 @@ modules:
           type: string
           required: false
           description: "Optional: it, hr, finance, legal, facilities or general."
-    - key: get-repair
+    - key: get-request
       name: Get request status
       function: act-get
       actionVerb: GET
@@ -142,7 +142,7 @@ modules:
           type: string
           required: true
           description: The Jira request key, for example XL-12.
-    - key: redispatch-repair
+    - key: send-back-request
       name: Send a request back
       function: act-redispatch
       actionVerb: UPDATE
@@ -159,7 +159,7 @@ modules:
           type: string
           required: false
           description: Why it is going back.
-    - key: confirm-repair
+    - key: confirm-request
       name: Requester confirms a request
       function: act-confirm
       actionVerb: UPDATE
@@ -237,10 +237,10 @@ modules:
     - key: xiaolin-mcp
       name: Tiko requests
       tools:
-        - report-repair
-        - list-repairs
-        - get-repair
-        - confirm-repair
+        - raise-request
+        - list-requests
+        - get-request
+        - confirm-request
   function:
     - key: on-created
       handler: index.onIssueCreated
@@ -253,15 +253,15 @@ modules:
     - key: ui-resolver
       handler: index.ui
     - key: act-report
-      handler: index.actionReportRepair
+      handler: index.actionRaiseRequest
     - key: act-list
-      handler: index.actionListRepairs
+      handler: index.actionListRequests
     - key: act-get
-      handler: index.actionGetRepair
+      handler: index.actionGetRequest
     - key: act-redispatch
       handler: index.actionRedispatch
     - key: act-confirm
-      handler: index.actionConfirmRepair
+      handler: index.actionConfirmRequest
     - key: act-get-contract
       handler: index.actionGetContract
     - key: act-save-contract

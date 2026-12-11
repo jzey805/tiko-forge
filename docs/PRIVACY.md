@@ -5,7 +5,7 @@ _Last updated: 11 December 2026_
 Tiko is a Forge app for Jira Service Management. It runs entirely on Atlassian's Forge platform ("Runs on Atlassian"). It has no servers of its own and sends no data outside Atlassian.
 
 ## What Tiko stores
-For each repair request it tracks, Tiko stores the following in Forge storage inside your Atlassian site:
+For each request it tracks, Tiko stores the following in Forge storage inside your Atlassian site:
 - the request key and the resident's request text
 - the triage result: trade, urgency and location
 - the Atlassian account IDs of the reporter and the assigned technician

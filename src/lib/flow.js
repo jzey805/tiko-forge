@@ -480,33 +480,34 @@ function hoursBetween(a, b) {
 
 // The numbers a service desk lead actually needs: how many "done" requests were really done.
 export function metrics(tickets) {
-  const repairs = tickets.filter((t) => t.stage !== 'not_repair');
-  const techSaidFixed = repairs.filter((t) => t.history.some((h) => h.type === 'technician_fixed' || h.type === 'closed_in_jira') || (t.steps && t.steps.every((x) => x.status !== 'open')) || (t.steps && t.stage === 'verified'));
-  const verified = repairs.filter((t) => t.stage === 'verified');
+  // 'not_repair' is the stored stage name for messages that weren't requests (kept for saved data).
+  const requests = tickets.filter((t) => t.stage !== 'not_repair');
+  const techSaidFixed = requests.filter((t) => t.history.some((h) => h.type === 'technician_fixed' || h.type === 'closed_in_jira') || (t.steps && t.steps.every((x) => x.status !== 'open')) || (t.steps && t.stage === 'verified'));
+  const verified = requests.filter((t) => t.stage === 'verified');
   // A requester can confirm before the team presses Done (or close it themselves), so the rate is
   // taken over the requests a team marked done, never over all confirmations: it can't pass 100%.
   const doneThenConfirmed = techSaidFixed.filter((t) => t.stage === 'verified');
-  const reopenedEver = repairs.filter((t) => t.attempts > 1);
+  const reopenedEver = requests.filter((t) => t.attempts > 1);
   const firstTime = verified.filter((t) => t.attempts === 1);
-  const unconfirmed = repairs.filter((t) => t.stage === 'closed_unconfirmed');
-  const open = repairs.filter((t) => OPEN_STAGES.includes(t.stage));
-  const waiting = repairs.filter((t) => t.stage === 'awaiting_resident');
+  const unconfirmed = requests.filter((t) => t.stage === 'closed_unconfirmed');
+  const open = requests.filter((t) => OPEN_STAGES.includes(t.stage));
+  const waiting = requests.filter((t) => t.stage === 'awaiting_resident');
   const times = verified.filter((t) => t.verifiedAt && t.createdAt).map((t) => hoursBetween(t.createdAt, t.verifiedAt));
   const pct = (a, b) => (b ? Math.round((a / b) * 100) : null);
   const byTeam = {};
-  for (const t of repairs) {
+  for (const t of requests) {
     const k = t.triage.team || t.triage.trade || 'general';
     byTeam[k] = byTeam[k] || { total: 0, reopened: 0 };
     byTeam[k].total += 1;
     if (t.attempts > 1) byTeam[k].reopened += 1;
   }
-  const byAgent = repairs.filter((t) => t.closedEarly?.kind === 'agent');
+  const byAgent = requests.filter((t) => t.closedEarly?.kind === 'agent');
   return {
     agentClosed: byAgent.length,
     agentConfirmed: byAgent.filter((t) => t.stage === 'verified' && !t.closedEarly.sentBack).length,
     agentSentBack: byAgent.filter((t) => t.closedEarly.sentBack).length,
-    closedEarly: repairs.filter((t) => t.closedEarly).length,
-    reported: repairs.length,
+    closedEarly: requests.filter((t) => t.closedEarly).length,
+    reported: requests.length,
     open: open.length,
     waitingForResident: waiting.length,
     technicianSaidFixed: techSaidFixed.length,
@@ -517,7 +518,7 @@ export function metrics(tickets) {
     verifiedRate: pct(doneThenConfirmed.length, techSaidFixed.length),
     firstTimeFixRate: pct(firstTime.length, verified.length),
     medianHoursToVerified: times.length ? Math.round(times.sort((a, b) => a - b)[Math.floor(times.length / 2)] * 10) / 10 : null,
-    emergencies: repairs.filter((t) => t.triage.urgency === 'emergency').length,
+    emergencies: requests.filter((t) => t.triage.urgency === 'emergency').length,
     byTeam,
   };
 }

@@ -5,11 +5,11 @@ description: Raise, track and confirm employee service requests (IT, People/HR, 
 
 # Tiko requests (Atlassian Rovo MCP tools)
 
-Tools: `report-repair`, `list-repairs`, `get-repair`, `confirm-repair`. The key names are historical; they cover any request.
+Tools: `raise-request`, `list-requests`, `get-request`, `confirm-request`.
 
-1. An employee says what they need → call `report-repair` with `message` set to their exact words, in any language. Tell them the key and the team. Tiko recognises procedures (new starter, leaver, team move) and splits them into steps per team.
-2. The requester says whether it is really done → call `confirm-repair` with `issueKey`, `fixed` (true/false) and `note`. Only the person who raised it can confirm.
-3. A lead asks what is open, unverified (marked done, not confirmed), reopened or an emergency → call `list-repairs` with that `filter`.
-4. For one request's status and history → `get-repair`.
+1. An employee says what they need → call `raise-request` with `message` set to their exact words, in any language. Tell them the key and the team. Tiko recognises procedures (new starter, leaver, team move) and splits them into steps per team.
+2. The requester says whether it is really done → call `confirm-request` with `issueKey`, `fixed` (true/false) and `note`. Only the person who raised it can confirm.
+3. A lead asks what is open, unverified (marked done, not confirmed), reopened or an emergency → call `list-requests` with that `filter`.
+4. For one request's status and history → `get-request`.
 
 Never give medical, safety or legal advice. For fire, smoke, gas, flooding, injury or a security breach, tell the person to contact emergency services or the security team now.

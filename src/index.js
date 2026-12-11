@@ -191,7 +191,7 @@ resolver.define('saveSettings', wrap(async (req) => {
 }));
 
 // Pick a request type an employee can use with one sentence: only summary/description required.
-// Prefers maintenance/repair types; skips form-heavy ones (the stock Facilities form has 5 required fields).
+// Prefers a generic intake type; skips form-heavy ones (the stock Facilities form has 5 required fields).
 async function findDeskAndType(projectKey) {
   const cached = await kvs.get(`meta:deskType:${projectKey}`);
   if (cached?.desk && cached?.type) return cached;
@@ -216,7 +216,7 @@ async function findDeskAndTypeUncached(projectKey) {
     const required = ((await fRes.json()).requestTypeFields || []).filter((f) => f.required).map((f) => f.fieldId);
     if (required.every((id) => id === 'summary' || id === 'description')) return { desk, type: t };
   }
-  throw new F.FlowError('No request type in this project accepts just a summary and description. Add a simple "Report a repair" request type (summary + description) and try again.');
+  throw new F.FlowError('No request type in this project accepts just a summary and description. Add a simple request type that asks only for a summary and description, then try again.');
 }
 
 async function createRequest(desk, type, summary, description) {
@@ -312,7 +312,7 @@ function line(t) {
   return `${t.key} · ${tr}${t.triage?.category ? ` / ${t.triage.category}` : ''} · ${t.triage?.urgency} · ${F.STAGES[t.stage]} · visit ${t.attempts}${t.technician?.displayName ? ` · ${t.technician.displayName}` : ''} · "${(t.text || '').split('\n')[0].slice(0, 80)}"`;
 }
 
-export async function actionReportRepair(payload) {
+export async function actionRaiseRequest(payload) {
   const sentence = String(input(payload, 'message') || '').trim();
   if (!sentence) return 'Please tell me what you need, in one sentence.';
   const settings = (await store.getSettings()) || {};
@@ -332,7 +332,7 @@ export async function actionReportRepair(payload) {
   return `Filed ${issueKey}. Tiko is routing it now; the requester will be asked to confirm before it closes.`;
 }
 
-export async function actionListRepairs(payload) {
+export async function actionListRequests(payload) {
   const filter = String(input(payload, 'filter') || 'open').toLowerCase();
   const all = await store.listTickets();
   const pick = {
@@ -355,7 +355,7 @@ export async function actionListRepairs(payload) {
   return rows.length ? `${head}\n${rows.length} ${filter} request(s):\n${rows.map(line).join('\n')}` : `${head}\nNo ${filter} requests.`;
 }
 
-export async function actionGetRepair(payload) {
+export async function actionGetRequest(payload) {
   const key = String(input(payload, 'issueKey') || '').trim().toUpperCase();
   const t = key && (await store.getTicket(key));
   if (!t) return `${key || 'That request'} is not tracked by Tiko.`;
@@ -374,7 +374,7 @@ export async function actionRedispatch(payload) {
   }
 }
 
-export async function actionConfirmRepair(payload, context) {
+export async function actionConfirmRequest(payload, context) {
   const key = String(input(payload, 'issueKey') || '').trim().toUpperCase();
   const fixed = String(input(payload, 'fixed')).toLowerCase() === 'true' || input(payload, 'fixed') === true;
   const note = String(input(payload, 'note') || '');

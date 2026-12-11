@@ -10,7 +10,7 @@
 | You need | If it's missing |
 |---|---|
 | Jira Service Management, with a service project | Settings shows *No service projects found. Create one from the "Facilities" or "General service management" template first.* |
-| A request type that needs only a summary and description (the General and Facilities templates have one) | **All examples** shows *No request type in this project accepts just a summary and description. Add a simple "Report a repair" request type (summary + description) and try again.* |
+| A request type that needs only a summary and description (the General and Facilities templates have one) | **All examples** shows *No request type in this project accepts just a summary and description. Add a simple request type that asks only for a summary and description, then try again.* |
 | The service project chosen in Settings | The Rovo agent answers *Tiko is not set up yet: an admin needs to choose the service project on the Tiko page.* |
 | Permission to delete issues (only for **Remove example requests**) | *Could not delete: XL-… (you need permission to delete issues).* The rest are still deleted. |
 | Rovo (only for sections 6, 6b and 7) | Everything else works. **Check with Tiko in Rovo** shows *Open Rovo and ask Tiko: "Check the contract on XL-… and translate it".* and the Tiko agent isn't listed in Rovo. |
@@ -79,7 +79,7 @@ The checks a legal team runs on every contract are written down once: **Apps →
 If the requester closes it themselves (without the validator), that counts as their confirmation.
 
 ## 7. MCP tools (optional)
-The app exposes `report-repair`, `list-repairs`, `get-repair` and `confirm-repair` through the Atlassian Rovo MCP server (`rovo:mcp` module). Any MCP client connected to your site (for example the chat tool employees already use) can raise and confirm requests, with JSM as the system of record. See `skill.md` in the repo.
+The app exposes `raise-request`, `list-requests`, `get-request` and `confirm-request` through the Atlassian Rovo MCP server (`rovo:mcp` module). Any MCP client connected to your site (for example the chat tool employees already use) can raise and confirm requests, with JSM as the system of record. See `skill.md` in the repo.
 
 ## What you should see at the end (Overview tab)
 After steps 4 and 5: **Marked done by teams 2 · Confirmed by requesters 2 · Sent back by requesters 2**. If you also mark the VPN request done and press **Nudge requesters now** three times without answering, it becomes **Closed, never confirmed: 1**. That is exactly the gap Tiko makes visible: an assignee-only close would have counted it as done.
