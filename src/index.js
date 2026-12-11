@@ -226,6 +226,8 @@ resolver.define('createSamples', wrap(async (req) => {
     }
   }
   if (!created.length) throw new F.FlowError(failed[0] || 'No requests were created.');
+  const known = (await kvs.get('meta:sampleKeys')) || [];
+  await kvs.set('meta:sampleKeys', [...new Set([...known, ...created])]);
   return { created, requestType: type.name, failed: failed.length };
 }));
 
@@ -234,6 +236,22 @@ resolver.define('clearTracked', wrap(async () => {
   const all = await store.listTickets();
   for (const t of all) await store.deleteTicket(t.key);
   return { cleared: all.length };
+}));
+
+// Undo the example packs: delete the Jira requests Xiaolin created as examples, and forget them.
+// Only keys Xiaolin itself recorded when loading examples are touched.
+resolver.define('removeSamples', wrap(async () => {
+  const keys = (await kvs.get('meta:sampleKeys')) || [];
+  let deleted = 0;
+  const failed = [];
+  for (const key of keys) {
+    const res = await api.asUser().requestJira(route`/rest/api/3/issue/${key}`, { method: 'DELETE' });
+    if (res.ok || res.status === 404) deleted += res.ok ? 1 : 0;
+    else failed.push(`${key} (${res.status})`);
+    await store.deleteTicket(key);
+  }
+  await kvs.set('meta:sampleKeys', failed.map((f) => f.split(' ')[0]));
+  return { deleted, failed };
 }));
 
 resolver.define('runRemindersNow', wrap(async () => F.runReminders(deps('app'), { force: true })));

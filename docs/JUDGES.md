@@ -19,7 +19,12 @@ Jira → **Create space / project → Service management → General service man
 4. Set **Hours before reminding** to `0` so you can test reminders right away.
 5. Click **Save settings**. Under **Load example requests**, click **All examples**, or load one team's pack.
 
-You should see 16 synthetic requests from five teams (English and Chinese). Within a few seconds each one is routed. Open the **Requests** tab and click **Refresh**. The **Examples** tab shows what people can ask.
+**You should see** (about 40–60 seconds to create, then a few seconds to route; click **Refresh** on the Requests tab):
+- **18 requests**: IT 3 · People / HR 4 · Finance 3 · Legal 3 · Facilities 5
+- **7 urgent, 1 emergency** (the burning smell), **3 SOPs** (New starter 5 steps, Leaver 5 steps, Team move 3 steps)
+- The two Chinese requests are routed to People / HR (annual leave) and Facilities (air conditioning), and their replies come back in Chinese.
+
+Want to check these numbers before installing? `npm install && npm run demo` runs the same routing and lifecycle logic in memory and prints this table.
 
 ## 4. One request, one confirmation (3 min)
 1. Open **"My payslip is missing last month's overtime"** and click the **Xiaolin** button under the title to expand the panel. It shows *People / HR · Pay & payslips*, the reason, the confidence and the assignee. The comment to the requester says "Got it — XL-… It's only closed when you say so."
@@ -50,10 +55,29 @@ Safety line: **"Burning smell from a power socket near desk 14"** is triaged **e
 ## 7. MCP tools (optional)
 The app exposes `report-repair`, `list-repairs`, `get-repair` and `confirm-repair` through the Atlassian Rovo MCP server (`rovo:mcp` module). Any MCP client connected to your site (for example the chat tool employees already use) can raise and confirm requests, with JSM as the system of record. See `skill.md` in the repo.
 
+## What you should see at the end (Overview tab)
+After steps 4 and 5: **Marked done by teams 2 · Confirmed by requesters 2 · Sent back by requesters 2**. If you also mark the VPN request done and press **Nudge requesters now** three times without answering, it becomes **Closed, never confirmed: 1**. That is exactly the gap Xiaolin makes visible: an assignee-only close would have counted it as done.
+
+## Known limits, stated plainly
+- Routing uses built-in keyword rules unless an admin turns on Forge LLM in Settings. Unusual wording can land in **General**; reassign it in Jira, or turn on Forge LLM.
+- Jira opens the **Xiaolin issue panel collapsed** each time, which we can't change. The right-hand **Xiaolin** card always shows the status, and the panel opens with one click.
+- SOP steps live inside the request as a checklist, not as Jira subtasks, so each team's work stays in one place for the requester.
+- If the project's workflow needs extra required fields to close, Xiaolin marks the request confirmed but leaves the status for an agent to move.
+- Requests raised through the Rovo agent take 15–40 seconds, most of it Rovo itself.
+- Not for emergencies. Xiaolin never gives medical, safety or legal advice.
+
+## Permissions and what Xiaolin changes on your site
+| Scope | Why |
+|---|---|
+| read:jira-work, write:jira-work | Read requests; assign, label, comment and transition them; delete example requests on **Remove example requests** |
+| read:jira-user | Show assignee names |
+| read:servicedesk-request, write:servicedesk-request | Raise example and Rovo requests; post customer-visible and internal comments |
+| storage:app | Keep each request's routing, SOP steps and history in Forge storage |
+
+Xiaolin creates **no projects, fields or workflows**. It adds labels (`xiaolin`, `xl-<team>`, `xl-<urgency>`, `xl-sop-…`, `xl-reopened`) and comments signed "— Xiaolin". **Remove example requests** deletes only the example requests it created; **Clear tracked requests** makes it forget its records. Uninstalling removes its storage.
+
+## AI and cost
+No external servers and no egress: data never leaves your Atlassian site. The Rovo agent runs on your site's own Rovo. Forge LLM is **off by default**.
+
 ## Removing it
 Settings → Apps → Manage apps → Xiaolin → Uninstall. Delete the sample requests from the project if you want.
-
-## Notes
-- AI: triage uses **Forge LLMs** (Claude Haiku class), with keyword rules as a fallback. If the model is unavailable, or AI is switched off in Settings, triage still works and shows "keyword rules" as the source.
-- Data stays on Atlassian: Forge KVS and Jira only. No external servers. *Runs on Atlassian.*
-- Not for emergencies, and no medical or safety advice.

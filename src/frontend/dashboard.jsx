@@ -218,8 +218,9 @@ function Settings({ onSaved }) {
       </Stack>
       <Stack space="space.100">
         <Heading size="small">5. Start over</Heading>
-        <Text>Forget every request Xiaolin is tracking. Jira requests and comments stay as they are.</Text>
-        <Inline>
+        <Text>Remove example requests deletes only the Jira requests Xiaolin created from example packs. Clear tracked requests makes Xiaolin forget everything it tracks; Jira requests stay.</Text>
+        <Inline space="space.100" shouldWrap>
+          <Button appearance="danger" isDisabled={busy} onClick={async () => { setBusy(true); const r = await invoke('removeSamples'); setBusy(false); setMsg(r.ok ? { appearance: r.data.failed.length ? 'warning' : 'success', text: `Deleted ${r.data.deleted} example requests.${r.data.failed.length ? ` Could not delete: ${r.data.failed.join(', ')} (you need permission to delete issues).` : ''}` } : { appearance: 'error', text: r.error }); if (r.ok) onSaved(); }}>Remove example requests</Button>
           <Button appearance="subtle" isDisabled={busy} onClick={async () => { setBusy(true); const r = await invoke('clearTracked'); setBusy(false); setMsg(r.ok ? { appearance: 'success', text: `Xiaolin forgot ${r.data.cleared} tracked requests.` } : { appearance: 'error', text: r.error }); if (r.ok) onSaved(); }}>Clear Xiaolin's tracked requests</Button>
         </Inline>
       </Stack>
