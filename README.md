@@ -21,6 +21,9 @@ Employees say what they need in one sentence, in any language: on the portal, by
 
 ## Why
 - Every service desk has the same gap: a request is closed when the *assignee* says it's done. Nobody asks the person who raised it.
+- Service desk teams have asked Atlassian for this for years: letting the customer accept a resolution before it closes was first asked in 2013 ([JSDCLOUD-53](https://jira.atlassian.com/browse/JSDCLOUD-53)); making the customer give a reason when closing has 532 votes, open since 2017 ([JSDCLOUD-4922](https://jira.atlassian.com/browse/JSDCLOUD-4922)). Admins still build it by hand.
+- Rovo agents can't read work-item attachments on their own yet ([JRACLOUD-97952](https://jira.atlassian.com/browse/JRACLOUD-97952)), and JSM has no built-in translation. Tiko reads .docx contracts in a Forge action and hands them to its Rovo agent.
+- Routing uses rules and spends no AI credits. Rovo runs only when someone asks for a contract check.
 - AI agents are now resolving service requests on their own. Someone still has to say "yes, that worked". **Agents shouldn't grade their own homework.**
 - Facilities is one of the clearest cases. In England, the median social landlord has 76.0% of tenants satisfied with repairs and 73.0% satisfied with how long they take (Tenant Satisfaction Measures 2025/26). Repairs are the most common complaint category at the Housing Ombudsman (Annual Complaints Review 2024-25).
 
