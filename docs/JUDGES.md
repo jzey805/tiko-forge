@@ -48,9 +48,19 @@ Also try: **"Jordan's last day is Friday"** (Leaver SOP) and **"Design team is m
 - **Rovo chat → Agents → Tiko** (needs Rovo). Try:
   - `My VPN won't connect and I have a client call at 9 tomorrow`. This raises and routes a new request.
   - `Which requests were marked done but not confirmed yet?`
-  - `Send XL-3 back to the team, the requester says it's not sorted`
+  - `Which urgent requests are still open, by team?`
 
 Safety line: **"Burning smell from a power socket near desk 14"** is triaged **emergency**. The reply only tells people to contact emergency services; Tiko never gives safety advice.
+
+## 6b. Contract check and translation (needs Rovo, 3 min)
+The checks a legal team runs on every contract are written down once: **Apps → Tiko → Settings → 4. Contract checks** (8 sensible defaults; edit them, one per line, and choose the translation languages).
+1. Raise a request such as **"Please check the Desert Palm supply contract before Friday"** and attach [`docs/samples/supply-contract-ar.docx`](samples/supply-contract-ar.docx) (a short synthetic supply contract in Arabic). Tiko routes it to **Legal**.
+2. In the request's **Tiko** panel press **Check with Tiko in Rovo**. Rovo chat opens with Tiko and the prompt filled in. Tiko reads the attachment, goes through every check, translates the contract, and asks you to approve saving it.
+3. The panel shows **Contract check · N ok · N to look at · N missing** with the words each result relies on, plus **English** and **Chinese** translation buttons. In the sample, expect it to flag: the client's address is missing, **40,000 AED in clause 3 vs 45,000 AED in Appendix A**, no confidentiality clause, liability placed only on the client, and only the supplier can end it.
+4. **Check looks right** records that the legal team agreed. That does not close anything: the request still closes only when the requester confirms.
+
+## 6c. Someone closes it before the requester confirms (1 min)
+Move any open Tiko request straight to **Done** in Jira as a different user, or let an automation rule, bot or AI agent do it. Tiko moves it back to waiting, labels it `tiko-agent-closed` (an app account) or `tiko-closed-early` (a person), and asks the requester. The Overview counts **Closed by AI agents · confirmed · sent back**. If the requester closes it themselves, that counts as their confirmation.
 
 ## 7. MCP tools (optional)
 The app exposes `report-repair`, `list-repairs`, `get-repair` and `confirm-repair` through the Atlassian Rovo MCP server (`rovo:mcp` module). Any MCP client connected to your site (for example the chat tool employees already use) can raise and confirm requests, with JSM as the system of record. See `skill.md` in the repo.
@@ -64,7 +74,10 @@ After steps 4 and 5: **Marked done by teams 2 · Confirmed by requesters 2 · Se
 - SOP steps live inside the request as a checklist, not as Jira subtasks, so each team's work stays in one place for the requester.
 - If the project's workflow needs extra required fields to close, Tiko marks the request confirmed but leaves the status for an agent to move.
 - Requests raised through the Rovo agent take 15–40 seconds, most of it Rovo itself.
-- Not for emergencies. Tiko never gives medical, safety or legal advice.
+- Contract checks read **.docx** and **.txt** attachments, or the request text. PDFs and scans are not read yet: attach a .docx or paste the text. Very long contracts are cut at 24,000 characters.
+- A contract check is a first pass so the legal team doesn't start from zero. It is **not legal advice**; the legal team decides.
+- Rovo starts a contract check when someone presses the button or asks Tiko in chat; it doesn't run by itself when the request arrives.
+- Not for emergencies. Tiko never gives medical or safety advice.
 
 ## Permissions and what Tiko changes on your site
 | Scope | Why |
@@ -74,10 +87,10 @@ After steps 4 and 5: **Marked done by teams 2 · Confirmed by requesters 2 · Se
 | read:servicedesk-request, write:servicedesk-request | Raise example and Rovo requests; post customer-visible and internal comments |
 | storage:app | Keep each request's routing, SOP steps and history in Forge storage |
 
-Tiko creates **no projects, fields or workflows**. It adds labels (`tiko`, `tiko-<team>`, `tiko-<urgency>`, `tiko-sop-…`, `tiko-reopened`) and comments signed "— Tiko". **Remove example requests** deletes only the example requests it created; **Clear tracked requests** makes it forget its records. Uninstalling removes its storage.
+Tiko creates **no projects, fields or workflows**. It adds labels (`tiko`, `tiko-<team>`, `tiko-<urgency>`, `tiko-sop-…`, `tiko-reopened`, `tiko-agent-closed`, `tiko-closed-early`, `tiko-contract-checked`) and comments signed "— Tiko". **Remove example requests** deletes only the example requests it created; **Clear tracked requests** makes it forget its records. Uninstalling removes its storage.
 
 ## AI and cost
-No external servers and no egress: data never leaves your Atlassian site. The Rovo agent runs on your site's own Rovo. Forge LLM is **off by default**.
+No external servers and no egress: data never leaves your Atlassian site. The Rovo agent, including contract checks and translations, runs on your site's own Rovo and its Rovo allowance. Forge LLM (billed to the app developer) is **off by default** and not needed for any step in this guide.
 
 ## Removing it
 Settings → Apps → Manage apps → Tiko → Uninstall. Delete the sample requests from the project if you want.

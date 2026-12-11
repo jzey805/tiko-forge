@@ -14,6 +14,11 @@ Employees say what they need in one sentence, in any language: on the portal, by
 | Legal | "Can legal review this customer contract before Friday?" | the account owner has the redline |
 | Facilities | "The screen in meeting room 3 won't turn on" | the person who booked the room says it works |
 
+## Repeated work, done once
+- **Contract checks.** A legal team writes its checks down once (parties and addresses, amounts match, term and renewal, governing law, confidentiality, liability, termination, signatures). Tiko's Rovo agent reads every contract that comes in against them, quotes what it relied on, and translates it into English and Chinese, for contracts written in Arabic, Chinese or any other language. The legal team decides; the requester confirms.
+- **SOPs.** "Priya joins on Monday" becomes five steps for IT, Facilities and People, each confirmed separately.
+- **Closed too early.** If a person, a bot or an AI agent closes a request in Jira before the requester confirms, Tiko moves it back and asks them.
+
 ## Why
 - Every service desk has the same gap: a request is closed when the *assignee* says it's done. Nobody asks the person who raised it.
 - AI agents are now resolving service requests on their own. Someone still has to say "yes, that worked". **Agents shouldn't grade their own homework.**
