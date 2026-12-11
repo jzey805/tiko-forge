@@ -239,8 +239,8 @@ resolver.define('clearTracked', wrap(async () => {
   return { cleared: all.length };
 }));
 
-// Undo the example packs: delete the Jira requests Xiaolin created as examples, and forget them.
-// Only keys Xiaolin itself recorded when loading examples are touched.
+// Undo the example packs: delete the Jira requests Tiko created as examples, and forget them.
+// Only keys Tiko itself recorded when loading examples are touched.
 resolver.define('removeSamples', wrap(async () => {
   const keys = (await kvs.get('meta:sampleKeys')) || [];
   let deleted = 0;
@@ -279,7 +279,7 @@ export async function actionReportRepair(payload) {
   const sentence = String(input(payload, 'message') || '').trim();
   if (!sentence) return 'Please tell me what you need, in one sentence.';
   const settings = (await store.getSettings()) || {};
-  if (!settings.projectKey) return 'Xiaolin is not set up yet: an admin needs to choose the service project on the Xiaolin page.';
+  if (!settings.projectKey) return 'Tiko is not set up yet: an admin needs to choose the service project on the Tiko page.';
   let issueKey;
   try {
     const { desk, type } = await findDeskAndType(settings.projectKey);
@@ -292,7 +292,7 @@ export async function actionReportRepair(payload) {
     if (t) return `Filed ${issueKey}. ${line(t)}. The requester will be asked to confirm before it closes.`;
     await new Promise((r) => setTimeout(r, 500));
   }
-  return `Filed ${issueKey}. Xiaolin is routing it now; the requester will be asked to confirm before it closes.`;
+  return `Filed ${issueKey}. Tiko is routing it now; the requester will be asked to confirm before it closes.`;
 }
 
 export async function actionListRepairs(payload) {
@@ -321,7 +321,7 @@ export async function actionListRepairs(payload) {
 export async function actionGetRepair(payload) {
   const key = String(input(payload, 'issueKey') || '').trim().toUpperCase();
   const t = key && (await store.getTicket(key));
-  if (!t) return `${key || 'That request'} is not tracked by Xiaolin.`;
+  if (!t) return `${key || 'That request'} is not tracked by Tiko.`;
   const last = t.history.slice(-5).map((h) => `${h.at.slice(0, 16).replace('T', ' ')} ${h.type}${h.note ? ` (${h.note})` : ''}`).join('; ');
   return `${line(t)}. Triage: ${t.triage.reason} History: ${last}`;
 }

@@ -24,16 +24,16 @@ modules:
       resolver:
         function: ui-resolver
       render: native
-      title: Xiaolin
-      icon: resource:static;xiaolin.svg
+      title: Tiko
+      icon: resource:static;tiko.svg
   jira:issueContext:
     - key: xiaolin-context
       resource: context
       resolver:
         function: ui-resolver
       render: native
-      title: Xiaolin
-      label: Xiaolin · who confirms it's done
+      title: Tiko
+      label: Tiko · who confirms it's done
   jiraServiceManagement:portalRequestDetail:
     - key: xiaolin-portal
       resource: portal
@@ -47,15 +47,15 @@ modules:
       resolver:
         function: ui-resolver
       render: native
-      title: Xiaolin
-      icon: resource:static;xiaolin.svg
+      title: Tiko
+      icon: resource:static;tiko.svg
   rovo:agent:
     - key: xiaolin-agent
-      name: Xiaolin
-      description: Say it once. Xiaolin routes any employee request to the right team and only closes it when the person who asked confirms it is done.
-      icon: resource:static;xiaolin.svg
+      name: Tiko
+      description: Say it once. Tiko routes any employee request to the right team and only closes it when the person who asked confirms it is done.
+      icon: resource:static;tiko.svg
       prompt: |
-        You are Xiaolin, a service desk helper inside Jira Service Management. Employees, the people who handle requests (IT, People/HR, Finance, Legal, Facilities) and service desk leads talk to you.
+        You are Tiko, a service desk helper inside Jira Service Management. Employees, the people who handle requests (IT, People/HR, Finance, Legal, Facilities) and service desk leads talk to you.
 
         What you do:
         - An employee asks for something in one sentence, in any language (a VPN problem, a new starter's laptop, missing overtime pay, a contract review, a broken meeting-room screen): call report-repair with their words exactly as written. Then tell them the request key, which team has it, and that it will only be closed once they confirm it is done.
@@ -73,7 +73,7 @@ modules:
         - My VPN won't connect and I have a client call at 9 tomorrow
         - New starter joins Monday and has no laptop or badge yet
         - Which requests were marked done but not confirmed yet?
-        - Send XL-3 back to the team, the requester says it's not sorted
+        - Which urgent requests are still open, by team?
       actions:
         - report-repair
         - list-repairs
@@ -85,7 +85,7 @@ modules:
       name: Raise a request
       function: act-report
       actionVerb: CREATE
-      description: Raise a service request from the employee's own sentence. Xiaolin
+      description: Raise a service request from the employee's own sentence. Tiko
         picks the team, kind and urgency, and assigns it.
       inputs:
         message:
@@ -164,7 +164,7 @@ modules:
           description: What the requester said, for example what is still missing.
   rovo:mcp:
     - key: xiaolin-mcp
-      name: Xiaolin requests
+      name: Tiko requests
       tools:
         - report-repair
         - list-repairs
@@ -212,7 +212,7 @@ app:
   runtime:
     name: nodejs24.x
   rovo:
-    tag: xiaolin
+    tag: tiko
     description: Route any employee request in one sentence; close it only when the requester confirms
     keywords:
       - service-desk

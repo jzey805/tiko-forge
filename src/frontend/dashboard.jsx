@@ -33,7 +33,7 @@ const EXAMPLES = [
 ];
 
 function ExamplesTable() {
-  const head = { cells: ['Team', 'Someone says…', 'Xiaolin sends it to', 'Closed only when…'].map((c) => ({ key: c, content: c })) };
+  const head = { cells: ['Team', 'Someone says…', 'Tiko sends it to', 'Closed only when…'].map((c) => ({ key: c, content: c })) };
   const rows = EXAMPLES.map((e, i) => ({ key: `ex-${i}`, cells: [{ key: 't', content: e.team }, { key: 's', content: `"${e.say}"` }, { key: 'w', content: e.who }, { key: 'c', content: e.confirm }] }));
   return <DynamicTable head={head} rows={rows} />;
 }
@@ -47,9 +47,9 @@ function Overview({ data, reload }) {
       <Stack space="space.200">
         <EmptyState
           header="No requests yet"
-          description="Say it once, in one sentence. Xiaolin routes it to the right team, and it's only closed when the person who asked says it's done. Choose your service project in Settings, then load an example pack."
+          description="Say it once, in one sentence. Tiko routes it to the right team, and it's only closed when the person who asked says it's done. Choose your service project in Settings, then load an example pack."
         />
-        <Heading size="small">What people can ask Xiaolin</Heading>
+        <Heading size="small">What people can ask Tiko</Heading>
         <ExamplesTable />
       </Stack>
     );
@@ -156,7 +156,7 @@ function Settings({ onSaved }) {
     await invoke('saveSettings', form);
     const r = await invoke('createSamples', { packs });
     setBusy(false);
-    setMsg(r.ok ? { appearance: 'success', text: `Created ${r.data.created.length} synthetic requests (${r.data.created.join(', ')}) using request type "${r.data.requestType}". Xiaolin routes each one within a few seconds.` } : { appearance: 'error', text: r.error });
+    setMsg(r.ok ? { appearance: 'success', text: `Created ${r.data.created.length} synthetic requests (${r.data.created.join(', ')}) using request type "${r.data.requestType}". Tiko routes each one within a few seconds.` } : { appearance: 'error', text: r.error });
     if (r.ok) onSaved();
   };
 
@@ -165,7 +165,7 @@ function Settings({ onSaved }) {
       {msg && <SectionMessage appearance={msg.appearance}><Text>{msg.text}</Text></SectionMessage>}
       <Stack space="space.100">
         <Heading size="small">1. Service project</Heading>
-        <Text>New requests in this Jira Service Management project are read and routed by Xiaolin.</Text>
+        <Text>New requests in this Jira Service Management project are read and routed by Tiko.</Text>
         {deskOptions.length ? (
           <Select inputId="desk" options={deskOptions} value={deskOptions.find((o) => o.value === form.projectKey)} onChange={(o) => setForm({ ...form, projectKey: o?.value })} />
         ) : (
@@ -208,7 +208,7 @@ function Settings({ onSaved }) {
       <Button appearance="primary" isDisabled={busy} onClick={save}>Save settings</Button>
       <Stack space="space.100">
         <Heading size="small">4. Load example requests</Heading>
-        <Text>See how each team uses Xiaolin. Each pack adds a few synthetic requests from a fictional company, Maple &amp; Co.</Text>
+        <Text>See how each team uses Tiko. Each pack adds a few synthetic requests from a fictional company, Maple &amp; Co.</Text>
         <Inline space="space.100" shouldWrap>
           <Button appearance="primary" isDisabled={busy || !form.projectKey} onClick={() => samples([])}>All examples</Button>
           {(setup.packs || []).map((p) => (
@@ -218,10 +218,10 @@ function Settings({ onSaved }) {
       </Stack>
       <Stack space="space.100">
         <Heading size="small">5. Start over</Heading>
-        <Text>Remove example requests deletes only the Jira requests Xiaolin created from example packs. Clear tracked requests makes Xiaolin forget everything it tracks; Jira requests stay.</Text>
+        <Text>Remove example requests deletes only the Jira requests Tiko created from example packs. Clear tracked requests makes Tiko forget everything it tracks; Jira requests stay.</Text>
         <Inline space="space.100" shouldWrap>
           <Button appearance="danger" isDisabled={busy} onClick={async () => { setBusy(true); const r = await invoke('removeSamples'); setBusy(false); setMsg(r.ok ? { appearance: r.data.failed.length ? 'warning' : 'success', text: `Deleted ${r.data.deleted} example requests.${r.data.failed.length ? ` Could not delete: ${r.data.failed.join(', ')} (you need permission to delete issues).` : ''}` } : { appearance: 'error', text: r.error }); if (r.ok) onSaved(); }}>Remove example requests</Button>
-          <Button appearance="subtle" isDisabled={busy} onClick={async () => { setBusy(true); const r = await invoke('clearTracked'); setBusy(false); setMsg(r.ok ? { appearance: 'success', text: `Xiaolin forgot ${r.data.cleared} tracked requests.` } : { appearance: 'error', text: r.error }); if (r.ok) onSaved(); }}>Clear Xiaolin's tracked requests</Button>
+          <Button appearance="subtle" isDisabled={busy} onClick={async () => { setBusy(true); const r = await invoke('clearTracked'); setBusy(false); setMsg(r.ok ? { appearance: 'success', text: `Tiko forgot ${r.data.cleared} tracked requests.` } : { appearance: 'error', text: r.error }); if (r.ok) onSaved(); }}>Clear Tiko's tracked requests</Button>
         </Inline>
       </Stack>
     </Stack>
@@ -237,12 +237,12 @@ function App() {
     load();
   }, []);
   if (error) return <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>;
-  if (!data) return <Spinner label="Loading Xiaolin" />;
+  if (!data) return <Spinner label="Loading Tiko" />;
   return (
     <Stack space="space.200">
       <Inline spread="space-between" alignBlock="center">
         <Stack space="space.050">
-          <Text>Say it once. Xiaolin routes it to the right team, and it's only closed when the person who asked says it's done.</Text>
+          <Text>Say it once. Tiko routes it to the right team, and it's only closed when the person who asked says it's done.</Text>
         </Stack>
         <Button appearance="subtle" onClick={load}>Refresh</Button>
       </Inline>
@@ -262,7 +262,7 @@ function App() {
         <TabPanel>
           <Box paddingBlock="space.200">
             <Stack space="space.200">
-              <Text>Xiaolin is not just for repairs. Anything an employee would otherwise chase in chat can be said once, routed, and closed only when they confirm.</Text>
+              <Text>Tiko is not just for repairs. Anything an employee would otherwise chase in chat can be said once, routed, and closed only when they confirm.</Text>
               <ExamplesTable />
             </Stack>
           </Box>

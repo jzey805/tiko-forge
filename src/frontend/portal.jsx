@@ -76,7 +76,7 @@ function App() {
   };
 
   if (ticket === undefined && !error) return <Spinner label="Loading" />;
-  if (!ticket) return <Text>Xiaolin is routing your request. Refresh in a moment to see who has it.</Text>;
+  if (!ticket) return <Text>Tiko is routing your request. Refresh in a moment to see who has it.</Text>;
   if (ticket.stage === 'not_repair') return <Text>This was passed to the service desk.</Text>;
 
   if (ticket.steps) {

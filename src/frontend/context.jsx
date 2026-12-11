@@ -30,7 +30,7 @@ function App() {
     return (
       <Stack space="space.100">
         <Text>Not routed yet.</Text>
-        <Button isDisabled={busy} onClick={() => call('triageNow')}>Route with Xiaolin</Button>
+        <Button isDisabled={busy} onClick={() => call('triageNow')}>Route with Tiko</Button>
       </Stack>
     );
   }
@@ -53,7 +53,7 @@ function App() {
         </Inline>
       )}
       {ticket.stage === 'awaiting_resident' && <Text>Waiting for the requester to confirm. Only they can close it.</Text>}
-      {ticket.steps && ticket.stage !== 'verified' && <Text>Mark steps done in the Xiaolin panel under the description.</Text>}
+      {ticket.steps && ticket.stage !== 'verified' && <Text>Mark steps done in the Tiko panel under the description.</Text>}
     </Stack>
   );
 }

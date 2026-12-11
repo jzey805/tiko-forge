@@ -1,12 +1,8 @@
-# Xiaolin: say it once, closed only when you confirm
+# Tiko: say it once, closed only when you confirm
 
-**Build with context:** Xiaolin gives building maintenance teams the context their tickets are missing: whether the person who reported the problem says it is actually fixed. A Forge app for Atlassian Codegeist 2026 (Apps for Specialized Industries).
+**Build with context:** Tiko gives every team in Jira Service Management the context their requests are missing: whether the person who asked says it's actually done.
 
-Residents report a repair in one sentence, in any language. Forge LLM triages the request by trade, urgency and location, then dispatches a technician. The technician has two buttons: **Fixed it** and **Need help**. **Only the resident can close the job.** Pressing "Fixed it" asks the resident, and "still broken" sends the job back out and counts another visit. The manager dashboard reports how many "fixed" jobs residents actually confirmed.
-
-**Build with context:** Xiaolin gives every team in Jira Service Management the context their requests are missing: whether the person who asked says it's actually done.
-
-Employees say what they need in one sentence, in any language: on the portal, by email, or to the Rovo agent. Xiaolin works out the team (IT, People/HR, Finance, Legal, Facilities), the kind of request and the urgency, then assigns it. Whoever handles it, a person or an AI agent, presses **Done**. **The request does not close until the person who asked confirms it.** "Not yet" sends it straight back.
+Employees say what they need in one sentence, in any language: on the portal, by email, or to the Rovo agent. Tiko works out the team (IT, People/HR, Finance, Legal, Facilities), the kind of request and the urgency, then assigns it. Whoever handles it, a person or an AI agent, presses **Done**. **The request does not close until the person who asked confirms it.** "Not yet" sends it straight back.
 
 ## Examples (built into the app: Settings → Load example requests)
 | Team | Someone says… | Closed only when… |

@@ -26,7 +26,7 @@ export const DEFAULT_SETTINGS = {
 };
 
 function event(deps, type, by, note) {
-  return { at: deps.now().toISOString(), type, by: by || 'xiaolin', note: note || null };
+  return { at: deps.now().toISOString(), type, by: by || 'tiko', note: note || null };
 }
 
 async function settingsOf(deps) {
@@ -38,7 +38,7 @@ function pickTechnician(settings, team) {
 }
 
 // Walk the Jira workflow to a done status. Returns false when the workflow needs a step
-// Xiaolin can't take (an approval, a required field), so the requester is told the truth.
+// Tiko can't take (an approval, a required field), so the requester is told the truth.
 // The thank-you comment goes BEFORE the transition: many service projects have a rule that
 // reopens a done request when a comment arrives, which would undo the requester's confirmation.
 async function thankAndClose(deps, ticket, language) {
@@ -47,7 +47,7 @@ async function thankAndClose(deps, ticket, language) {
   const closed = !(r && (r.skipped || r.error));
   ticket.jiraClosed = closed;
   if (!closed) {
-    ticket.history.push(event(deps, 'jira_not_closed', 'xiaolin', 'workflow needs another step (e.g. approval)'));
+    ticket.history.push(event(deps, 'jira_not_closed', 'tiko', 'workflow needs another step (e.g. approval)'));
     await safe(() => deps.jira.internalComment(ticket.key, M.thanksVerified({ key: ticket.key, language, closed: false })));
   }
   return closed;
@@ -93,7 +93,7 @@ export async function triageIssue(deps, issueKey, { force = false } = {}) {
   if (!triage.isRequest) {
     ticket.stage = 'not_repair';
     ticket.technician = null;
-    ticket.history.push(event(deps, 'not_repair', 'xiaolin', triage.reason));
+    ticket.history.push(event(deps, 'not_repair', 'tiko', triage.reason));
     await safe(() => deps.jira.internalComment(issue.key, M.internalTriage(triage)));
     await safe(() => deps.jira.publicComment(issue.key, M.notARequest(triage)));
     if (settings.managerAccountId) await safe(() => deps.jira.assign(issue.key, settings.managerAccountId));
@@ -112,9 +112,9 @@ export async function triageIssue(deps, issueKey, { force = false } = {}) {
     ticket.stage = 'dispatched';
     const owner = pickTechnician(settings, pb.owner);
     ticket.technician = owner;
-    ticket.history.push(event(deps, 'triaged', 'xiaolin', `SOP: ${pb.label} · ${ticket.steps.length} steps · ${triage.urgency}`));
+    ticket.history.push(event(deps, 'triaged', 'tiko', `SOP: ${pb.label} · ${ticket.steps.length} steps · ${triage.urgency}`));
     if (owner?.accountId) await safe(() => deps.jira.assign(issue.key, owner.accountId));
-    await safe(() => deps.jira.addLabels(issue.key, ['xiaolin', `xl-sop-${playbook}`, `xl-${triage.urgency}`]));
+    await safe(() => deps.jira.addLabels(issue.key, ['tiko', `tiko-sop-${playbook}`, `tiko-${triage.urgency}`]));
     await safe(() => deps.jira.internalComment(issue.key, M.internalPlaybook({ label: pb.label, steps: ticket.steps })));
     await safe(() => deps.jira.publicComment(issue.key, M.notedPlaybook({ key: issue.key, label: pb.label, zh: pb.zh, steps: ticket.steps, language: triage.language })));
     await deps.store.saveTicket(ticket);
@@ -124,12 +124,12 @@ export async function triageIssue(deps, issueKey, { force = false } = {}) {
   const tech = pickTechnician(settings, triage.team);
   ticket.stage = 'dispatched';
   ticket.technician = tech;
-  ticket.history.push(event(deps, 'triaged', 'xiaolin', `${triage.team} · ${triage.category} · ${triage.urgency} · ${triage.source}`));
+  ticket.history.push(event(deps, 'triaged', 'tiko', `${triage.team} · ${triage.category} · ${triage.urgency} · ${triage.source}`));
   if (tech?.accountId) {
     await safe(() => deps.jira.assign(issue.key, tech.accountId));
-    ticket.history.push(event(deps, 'dispatched', 'xiaolin', tech.displayName || tech.accountId));
+    ticket.history.push(event(deps, 'dispatched', 'tiko', tech.displayName || tech.accountId));
   }
-  await safe(() => deps.jira.addLabels(issue.key, ['xiaolin', `xl-${triage.team}`, `xl-${triage.urgency}`]));
+  await safe(() => deps.jira.addLabels(issue.key, ['tiko', `tiko-${triage.team}`, `tiko-${triage.urgency}`]));
   await safe(() => deps.jira.internalComment(issue.key, M.internalTriage(triage)));
   const noted = M.noted({ key: issue.key, team: triage.team, category: triage.category, urgency: triage.urgency, assigneeName: tech?.displayName, language: triage.language });
   const notice = triage.urgency === 'emergency' ? `\n\n${M.emergencyNotice(triage.language)}` : '';
@@ -139,7 +139,7 @@ export async function triageIssue(deps, issueKey, { force = false } = {}) {
 }
 
 function requireTicket(ticket, key) {
-  if (!ticket) throw new FlowError(`${key} is not tracked by Xiaolin yet.`);
+  if (!ticket) throw new FlowError(`${key} is not tracked by Tiko yet.`);
   return ticket;
 }
 
@@ -217,7 +217,7 @@ export async function confirmStep(deps, issueKey, stepId, { actorId, ok, note = 
     ticket.attempts = Math.max(ticket.attempts, step.attempts);
     ticket.stage = 'reopened';
     ticket.history.push(event(deps, 'step_reopened', ticket.reporterName || 'requester', `${step.title}${note ? ` — ${note}` : ''}`));
-    await safe(() => deps.jira.addLabels(issueKey, ['xl-reopened']));
+    await safe(() => deps.jira.addLabels(issueKey, ['tiko-reopened']));
     await safe(() => deps.jira.internalComment(issueKey, `"${step.title}" sent back to ${step.assignee?.displayName || step.team} by the requester${note ? `: "${note}"` : '.'}`));
     await safe(() => deps.jira.publicComment(issueKey, M.stepReopened({ key: issueKey, step, language: ticket.triage.language })));
   }
@@ -234,7 +234,7 @@ export async function needHelp(deps, issueKey, actor = {}, note = '') {
   ticket.stage = 'needs_help';
   if (ticket.triage.urgency === 'routine') ticket.triage.urgency = 'urgent';
   ticket.history.push(event(deps, 'needs_help', actor.name || 'assignee', note));
-  await safe(() => deps.jira.addLabels(issueKey, ['xl-needs-help']));
+  await safe(() => deps.jira.addLabels(issueKey, ['tiko-needs-help']));
   await safe(() => deps.jira.internalComment(issueKey, M.internalNeedHelp({ assigneeName: actor.name || ticket.technician?.displayName, note })));
   if (settings.managerAccountId) await safe(() => deps.jira.assign(issueKey, settings.managerAccountId));
   await deps.store.saveTicket(ticket);
@@ -276,7 +276,7 @@ export async function residentAnswer(deps, issueKey, { actorId, fixed, note = ''
     ticket.history.push(event(deps, 'resident_reopened', ticket.reporterName || 'requester', note || via));
     await safe(() => deps.jira.transitionTo(issueKey, 'open'));
     if (tech?.accountId) await safe(() => deps.jira.assign(issueKey, tech.accountId));
-    await safe(() => deps.jira.addLabels(issueKey, ['xl-reopened']));
+    await safe(() => deps.jira.addLabels(issueKey, ['tiko-reopened']));
     if (note) await safe(() => deps.jira.internalComment(issueKey, `Requester says it is not sorted yet: "${note}"`));
     await safe(() => deps.jira.publicComment(issueKey, M.reopened({ key: issueKey, attempt: ticket.attempts, assigneeName: tech?.displayName, language })));
   }
@@ -288,7 +288,7 @@ export async function residentAnswer(deps, issueKey, { actorId, fixed, note = ''
 export async function handleComment(deps, issueKey, comment) {
   const text = (comment.text || '').trim();
   if (!text) return { ignored: 'empty' };
-  if (comment.authorType === 'app' || text.includes(M.SIGN.en) || text.includes(M.SIGN.zh) || text.startsWith('Xiaolin triage') || text.startsWith('Xiaolin SOP')) {
+  if (comment.authorType === 'app' || text.includes(M.SIGN.en) || text.includes(M.SIGN.zh) || text.startsWith('Tiko triage') || text.startsWith('Tiko SOP')) {
     return { ignored: 'own comment' };
   }
   const ticket = await deps.store.getTicket(issueKey);
@@ -356,13 +356,13 @@ export async function runReminders(deps, { force = false } = {}) {
     if ((t.remindersSent || 0) < settings.maxReminders) {
       t.remindersSent = (t.remindersSent || 0) + 1;
       t.lastNudgeAt = deps.now().toISOString();
-      t.history.push(event(deps, 'reminder_sent', 'xiaolin', `reminder ${t.remindersSent}`));
+      t.history.push(event(deps, 'reminder_sent', 'tiko', `reminder ${t.remindersSent}`));
       await safe(() => deps.jira.publicComment(t.key, M.reminder({ key: t.key, language: t.triage.language })));
       done.reminded.push(t.key);
     } else {
       t.stage = 'closed_unconfirmed';
       t.closedAt = deps.now().toISOString();
-      t.history.push(event(deps, 'closed_unconfirmed', 'xiaolin'));
+      t.history.push(event(deps, 'closed_unconfirmed', 'tiko'));
       // comment first: a 'reopen on comment' rule would undo the close otherwise
       await safe(() => deps.jira.publicComment(t.key, M.closedUnconfirmed({ key: t.key, language: t.triage.language })));
       await safe(() => deps.jira.transitionTo(t.key, 'done'));

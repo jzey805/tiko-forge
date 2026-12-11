@@ -1,4 +1,4 @@
-// Run Xiaolin's real lifecycle logic in memory — no Atlassian site needed — and print the numbers
+// Run Tiko's real lifecycle logic in memory — no Atlassian site needed — and print the numbers
 // a judge should see after loading the example packs and following docs/JUDGES.md.
 //   node tools/demo.mjs
 import { classifyByRules, TEAMS } from '../src/lib/classify.js';

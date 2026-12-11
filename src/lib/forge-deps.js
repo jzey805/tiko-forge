@@ -109,15 +109,16 @@ export function makeJira(asWho = 'app') {
         return t && (await doTransition(t)) ? { to: t.to?.name } : { skipped: true };
       }
       // kind === 'done'
-      const visited = new Set();
-      const rank = (t) => {
-        const n = name(t);
-        if (/cancel|declin|reject|won.?t|duplicate|escalat/.test(n)) return 9;
-        if (/resolv|complete|done|fix|close/.test(n)) return 0;
-        if (/review|verif|outcome|decid|determin/.test(n)) return 1;
-        if (/progress|work|implement|repair|start/.test(n)) return 2;
-        if (/investigat|assess|triage/.test(n)) return 3;
-        return 5;
+      const closeOnce = async () => {
+        const visited = new Set();
+        const rank = (t) => {
+          const n = name(t);
+          if (/cancel|declin|reject|won.?t|duplicate|escalat/.test(n)) return 9;
+          if (/resolv|complete|done|fix|close/.test(n)) return 0;
+          if (/review|verif|outcome|decid|determin/.test(n)) return 1;
+          if (/progress|work|implement|repair|start/.test(n)) return 2;
+          if (/investigat|assess|triage/.test(n)) return 3;
+          return 5;
       };
       for (let step = 0; step < 6; step += 1) {
         const ts = await list();
@@ -138,6 +139,16 @@ export function makeJira(asWho = 'app') {
         if (!moved) return { skipped: true, steps: step };
       }
       return { skipped: true, steps: 6 };
+      };
+      const r = await closeOnce();
+      if (r.skipped) return r;
+      // Many service projects reopen a request when a comment lands on it, and that rule runs a moment
+      // later, so our own thank-you can reopen what we just closed. Check, and close it again once.
+      await new Promise((ok) => setTimeout(ok, 3500));
+      const issue = await jsonOrThrow(await req(route`/rest/api/3/issue/${key}?fields=status`), 'status');
+      if (issue.fields?.status?.statusCategory?.key === 'done') return r;
+      const again = await closeOnce();
+      return again.skipped ? { ...again, reopenedByRule: true } : { ...again, reclosed: true };
     },
   };
 }

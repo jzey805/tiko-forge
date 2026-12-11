@@ -14,7 +14,7 @@ export const STAGE_APPEARANCE = {
 
 export const EVENT_TEXT = {
   reported: 'Requester raised it',
-  triaged: 'Xiaolin routed it',
+  triaged: 'Tiko routed it',
   dispatched: 'Assigned',
   not_repair: 'Not a request, passed to the desk',
   technician_fixed: 'Assignee said done',

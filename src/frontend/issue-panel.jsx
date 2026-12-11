@@ -1,4 +1,4 @@
-// Assignee view inside the Jira issue: what Xiaolin understood, and two big buttons.
+// Assignee view inside the Jira issue: what Tiko understood, and two big buttons.
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, { Box, Stack, Inline, Text, Heading, Button, SectionMessage, Spinner, TextArea, Label, List, ListItem, Lozenge, DynamicTable, xcss } from '@forge/react';
 import { invoke } from '@forge/bridge';
@@ -55,13 +55,13 @@ function App() {
     return () => clearInterval(id);
   }, []);
 
-  if (ticket === undefined && !error) return <Spinner label="Loading Xiaolin" />;
+  if (ticket === undefined && !error) return <Spinner label="Loading Tiko" />;
 
   if (!ticket) {
     return (
       <Stack space="space.100">
         {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
-        <Text>Xiaolin hasn't read this request yet. New requests in your Xiaolin project are routed automatically.</Text>
+        <Text>Tiko hasn't read this request yet. New requests in your Tiko project are routed automatically.</Text>
         <Button appearance="primary" isDisabled={busy} onClick={() => call('triageNow')}>Triage now</Button>
       </Stack>
     );
@@ -81,12 +81,12 @@ function App() {
 
       <Box xcss={card}>
         <Stack space="space.075">
-          <Heading size="xsmall">What Xiaolin understood</Heading>
+          <Heading size="xsmall">What Tiko understood</Heading>
           <Text>{t.summaryEn || ticket.text}</Text>
           <Text>Team: {ticket.teamLabel} · {ticket.playbookLabel ? `SOP: ${ticket.playbookLabel}` : ticket.category} · Location: {t.location || 'not given'} · Language: {t.language}</Text>
           <Text>Why: {t.reason}</Text>
-          <Text>{t.source === 'llm' ? `Routed by Forge LLM · confidence ${Math.round((t.confidence || 0) * 100)}%` : 'Routed by Xiaolin rules (Forge LLM is off in Settings)'}</Text>
-          <Text>Assignee: {ticket.technician?.displayName || 'not assigned — set one in Xiaolin settings'}</Text>
+          <Text>{t.source === 'llm' ? `Routed by Forge LLM · confidence ${Math.round((t.confidence || 0) * 100)}%` : 'Routed by Tiko rules (Forge LLM is off in Settings)'}</Text>
+          <Text>Assignee: {ticket.technician?.displayName || 'not assigned — set one in Tiko settings'}</Text>
         </Stack>
       </Box>
 

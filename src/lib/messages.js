@@ -15,7 +15,7 @@ export function teamLabel(team, l = 'en') {
   return lang(l) === 'zh' ? t.zh : t.label;
 }
 
-export const SIGN = { en: '— Xiaolin', zh: '—— 小邻' };
+export const SIGN = { en: '— Tiko', zh: '—— Tiko' };
 
 export function noted({ key, team, category, urgency, assigneeName, language }) {
   const l = lang(language);
@@ -44,9 +44,9 @@ export function askRequester({ key, assigneeName, attempt, language }) {
 
 export function thanksVerified({ key, language, closed = true }) {
   if (!closed) {
-    // The Jira workflow has a step Xiaolin can't take for you (an approval, say): be honest about it.
-    if (lang(language) === 'zh') return `请求人已确认 ${key} 办好了，但 Jira 流程还有一步小邻做不了（比如审批）。请在 Jira 里关单。\n${SIGN.zh}`;
-    return `The requester confirmed ${key} is done, but this Jira workflow has a step Xiaolin can't take (an approval, for example). Please close it in Jira.\n${SIGN.en}`;
+    // The Jira workflow has a step Tiko can't take for you (an approval, say): be honest about it.
+    if (lang(language) === 'zh') return `请求人已确认 ${key} 办好了，但 Jira 流程还有一步Tiko做不了（比如审批）。请在 Jira 里关单。\n${SIGN.zh}`;
+    return `The requester confirmed ${key} is done, but this Jira workflow has a step Tiko can't take (an approval, for example). Please close it in Jira.\n${SIGN.en}`;
   }
   if (lang(language) === 'zh') return `谢谢确认，${key} 现在关单。\n${SIGN.zh}`;
   return `Thanks for confirming — closing ${key} now.\n${SIGN.en}`;
@@ -81,7 +81,7 @@ export function notARequest({ language }) {
 
 // Internal notes (agents only, English).
 export function internalTriage(t) {
-  return `Xiaolin triage · ${teamLabel(t.team)} · ${t.category} · ${t.urgency} · ${t.location || 'no location'} · language ${t.language} · confidence ${Math.round((t.confidence || 0) * 100)}% (${t.source}).\n${t.reason}`;
+  return `Tiko triage · ${teamLabel(t.team)} · ${t.category} · ${t.urgency} · ${t.location || 'no location'} · language ${t.language} · confidence ${Math.round((t.confidence || 0) * 100)}% (${t.source}).\n${t.reason}`;
 }
 
 export function internalNeedHelp({ assigneeName, note }) {
@@ -120,5 +120,5 @@ export function useChecklist({ language }) {
 }
 
 export function internalPlaybook({ label, steps }) {
-  return `Xiaolin SOP · ${label} · ${steps.length} steps:\n${steps.map((s) => `- ${s.title} → ${teamLabel(s.team)}${s.assignee?.displayName ? ` (${s.assignee.displayName})` : ' (unassigned)'}`).join('\n')}`;
+  return `Tiko SOP · ${label} · ${steps.length} steps:\n${steps.map((s) => `- ${s.title} → ${teamLabel(s.team)}${s.assignee?.displayName ? ` (${s.assignee.displayName})` : ' (unassigned)'}`).join('\n')}`;
 }
