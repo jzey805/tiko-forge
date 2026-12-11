@@ -346,3 +346,10 @@ test('a contract to check goes to Legal even when it mentions a supplier', () =>
   assert.equal(classifyByRules('مراجعة عقد التوريد').team, 'legal');
   assert.equal(classifyByRules('Supplier says invoice INV-2207 is 30 days overdue').team, 'finance');
 });
+
+test('contract results still parse when Rovo rewrites them as "Warning: check. note"', async () => {
+  const C = await import('../src/lib/contract.js');
+  const items = C.parseItems('Warning: Amounts, currency and payment terms are stated, and are the same everywhere they appear. 40,000 vs 45,000\nMissing: There is a confidentiality clause. None found\n**OK** - Governing law and where disputes are settled are stated: "Dubai courts"');
+  assert.deepEqual(items.map((i) => i.status), ['warn', 'missing', 'ok']);
+  assert.equal(items[0].note, '40,000 vs 45,000');
+});

@@ -74,9 +74,20 @@ export function parseItems(raw, checks = DEFAULT_CHECKS) {
   const items = [];
   for (const l of lines) {
     const parts = l.split(/\s*\|\s*/);
-    const status = STATUS[(parts[0] || '').toLowerCase().replace(/[^a-z✓✗⚠️]/g, '')];
+    let status = STATUS[(parts[0] || '').toLowerCase().replace(/[^a-z✓✗⚠️]/g, '')];
+    if (status) {
+      items.push({ status, check: (parts[1] || checks[items.length] || '').trim(), note: parts.slice(2).join(' | ').trim() });
+      continue;
+    }
+    // Rovo sometimes rewrites the lines as "Warning: <check>. <note>" or "**OK** - <check>: <note>".
+    const m = l.replace(/\*+/g, '').match(/^([a-z ✓✗⚠️]+?)\s*[:\-–—]\s*(.+)$/i);
+    status = m && STATUS[m[1].toLowerCase().replace(/[^a-z✓✗⚠️]/g, '')];
     if (!status) continue;
-    items.push({ status, check: (parts[1] || checks[items.length] || '').trim(), note: parts.slice(2).join(' | ').trim() });
+    const rest = m[2].trim();
+    const known = checks.find((c) => rest.toLowerCase().startsWith(c.toLowerCase()));
+    const check = known || rest.split(/(?<=[.:])\s+/)[0].replace(/[.:]$/, '');
+    const note = rest.slice(check.length).replace(/^[\s.:\-–—|]+/, '').trim();
+    items.push({ status, check, note });
   }
   return items;
 }
