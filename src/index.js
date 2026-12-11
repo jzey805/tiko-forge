@@ -1,0 +1,296 @@
+import Resolver from '@forge/resolver';
+import api, { route } from '@forge/api';
+import * as F from './lib/flow.js';
+import { deps, store, appAccountId, adfToText } from './lib/forge-deps.js';
+import { TRADES } from './lib/classify.js';
+import { kvs } from '@forge/kvs';
+import { SAMPLE_REQUESTS } from './lib/samples.js';
+
+// ---------------- product event triggers ----------------
+
+async function trackedProject(projectKey) {
+  const s = (await store.getSettings()) || {};
+  return s.projectKey && projectKey && s.projectKey === projectKey;
+}
+
+export async function onIssueCreated(event) {
+  const key = event?.issue?.key;
+  const projectKey = event?.issue?.fields?.project?.key || key?.split('-')[0];
+  if (!key || !(await trackedProject(projectKey))) return;
+  await F.triageIssue(deps('app'), key);
+}
+
+export async function onIssueCommented(event) {
+  const key = event?.issue?.key;
+  const c = event?.comment;
+  if (!key || !c) return;
+  const authorId = c.author?.accountId;
+  if (authorId && authorId === (await appAccountId())) return;
+  let text = typeof c.body === 'string' ? c.body : adfToText(c.body);
+  if (!text && c.id) {
+    const res = await api.asApp().requestJira(route`/rest/api/3/issue/${key}/comment/${c.id}`, { headers: { Accept: 'application/json' } });
+    if (res.ok) text = adfToText((await res.json()).body);
+  }
+  await F.handleComment(deps('app'), key, { authorId, authorType: c.author?.accountType, text: (text || '').trim() });
+}
+
+export async function onSchedule() {
+  await F.runReminders(deps('app'));
+}
+
+// ---------------- UI resolvers ----------------
+
+const resolver = new Resolver();
+
+function issueKeyFrom(req) {
+  const ext = req.context?.extension || {};
+  return req.payload?.key || ext.issue?.key || ext.request?.key || null;
+}
+
+async function displayName(accountId) {
+  if (!accountId) return null;
+  const res = await api.asApp().requestJira(route`/rest/api/3/user?accountId=${accountId}`, { headers: { Accept: 'application/json' } });
+  if (!res.ok) return null;
+  return (await res.json()).displayName || null;
+}
+
+function wrap(fn) {
+  return async (req) => {
+    try {
+      return { ok: true, data: await fn(req) };
+    } catch (e) {
+      return { ok: false, error: e instanceof F.FlowError ? e.message : `Something went wrong: ${e?.message || e}` };
+    }
+  };
+}
+
+function publicTicket(t, viewerId) {
+  if (!t) return null;
+  return {
+    key: t.key,
+    stage: t.stage,
+    stageLabel: F.STAGES[t.stage],
+    triage: t.triage,
+    tradeLabel: (TRADES[t.triage?.trade] || TRADES.other).label,
+    technician: t.technician,
+    attempts: t.attempts,
+    createdAt: t.createdAt,
+    fixedAt: t.fixedAt,
+    verifiedAt: t.verifiedAt,
+    remindersSent: t.remindersSent,
+    history: t.history,
+    text: t.text,
+    viewerIsResident: !!viewerId && viewerId === t.reporterId,
+    reporterName: t.reporterName,
+  };
+}
+
+resolver.define('getTicket', wrap(async (req) => publicTicket(await store.getTicket(issueKeyFrom(req)), req.context.accountId)));
+
+resolver.define('triageNow', wrap(async (req) => publicTicket(await F.triageIssue(deps('app'), issueKeyFrom(req), { force: !!req.payload?.force }), req.context.accountId)));
+
+resolver.define('markFixed', wrap(async (req) => {
+  const name = await displayName(req.context.accountId);
+  return publicTicket(await F.markFixed(deps('app'), issueKeyFrom(req), { name }), req.context.accountId);
+}));
+
+resolver.define('needHelp', wrap(async (req) => {
+  const name = await displayName(req.context.accountId);
+  return publicTicket(await F.needHelp(deps('app'), issueKeyFrom(req), { name }, req.payload?.note || ''), req.context.accountId);
+}));
+
+resolver.define('residentAnswer', wrap(async (req) => {
+  const t = await F.residentAnswer(deps('app'), issueKeyFrom(req), { actorId: req.context.accountId, fixed: !!req.payload?.fixed, note: req.payload?.note || '', via: 'portal' });
+  return publicTicket(t, req.context.accountId);
+}));
+
+resolver.define('redispatch', wrap(async (req) => {
+  const name = await displayName(req.context.accountId);
+  return publicTicket(await F.redispatch(deps('app'), issueKeyFrom(req), { name }, req.payload?.reason || ''), req.context.accountId);
+}));
+
+resolver.define('getDashboard', wrap(async () => {
+  const tickets = await store.listTickets();
+  tickets.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  return { metrics: F.metrics(tickets), tickets: tickets.slice(0, 200).map((t) => publicTicket(t)), settings: { ...F.DEFAULT_SETTINGS, ...((await store.getSettings()) || {}) } };
+}));
+
+resolver.define('getSetup', wrap(async () => {
+  const settings = { ...F.DEFAULT_SETTINGS, ...((await store.getSettings()) || {}) };
+  const res = await api.asUser().requestJira(route`/rest/servicedeskapi/servicedesk?limit=50`, { headers: { Accept: 'application/json' } });
+  const desks = res.ok ? ((await res.json()).values || []).map((d) => ({ id: d.id, projectKey: d.projectKey, name: d.projectName })) : [];
+  return { settings, desks, trades: Object.entries(TRADES).map(([value, t]) => ({ value, label: t.label })) };
+}));
+
+resolver.define('saveSettings', wrap(async (req) => {
+  const p = req.payload || {};
+  const current = { ...F.DEFAULT_SETTINGS, ...((await store.getSettings()) || {}) };
+  const technicians = {};
+  for (const [trade, accountId] of Object.entries(p.technicians || {})) {
+    if (!TRADES[trade] || !accountId) continue;
+    technicians[trade] = { accountId, displayName: (await displayName(accountId)) || 'Technician' };
+  }
+  const next = {
+    ...current,
+    projectKey: p.projectKey ?? current.projectKey,
+    technicians: p.technicians ? technicians : current.technicians,
+    managerAccountId: p.managerAccountId ?? current.managerAccountId,
+    reminderHours: Math.max(0, Math.min(168, Number(p.reminderHours ?? current.reminderHours) || 0)),
+    maxReminders: Math.max(0, Math.min(5, Number(p.maxReminders ?? current.maxReminders) || 0)),
+    aiEnabled: p.aiEnabled ?? current.aiEnabled ?? false,
+  };
+  await store.saveSettings(next);
+  return next;
+}));
+
+// Pick a request type a resident can use with one sentence: only summary/description required.
+// Prefers maintenance/repair types; skips form-heavy ones (the stock Facilities form has 5 required fields).
+async function findDeskAndType(projectKey) {
+  const cached = await kvs.get(`meta:deskType:${projectKey}`);
+  if (cached?.desk && cached?.type) return cached;
+  const found = await findDeskAndTypeUncached(projectKey);
+  await kvs.set(`meta:deskType:${projectKey}`, { desk: { id: found.desk.id, projectKey }, type: { id: found.type.id, name: found.type.name } });
+  return found;
+}
+
+async function findDeskAndTypeUncached(projectKey) {
+  const H = { headers: { Accept: 'application/json' } };
+  const desksRes = await api.asUser().requestJira(route`/rest/servicedeskapi/servicedesk?limit=50`, H);
+  const desk = desksRes.ok ? ((await desksRes.json()).values || []).find((d) => d.projectKey === projectKey) : null;
+  if (!desk) throw new F.FlowError(`No service project with key ${projectKey} found (or you can't see it).`);
+  const rtRes = await api.asUser().requestJira(route`/rest/servicedeskapi/servicedesk/${desk.id}/requesttype?limit=50`, H);
+  const types = rtRes.ok ? (await rtRes.json()).values || [] : [];
+  const score = (t) => (/maint|repair|fix|broken|fault/i.test(t.name) ? 0 : /request|help|email|general|other/i.test(t.name) ? 1 : 2);
+  const ordered = [...types].sort((a, b) => score(a) - score(b));
+  for (const t of ordered) {
+    const fRes = await api.asUser().requestJira(route`/rest/servicedeskapi/servicedesk/${desk.id}/requesttype/${t.id}/field`, H);
+    if (!fRes.ok) continue;
+    const required = ((await fRes.json()).requestTypeFields || []).filter((f) => f.required).map((f) => f.fieldId);
+    if (required.every((id) => id === 'summary' || id === 'description')) return { desk, type: t };
+  }
+  throw new F.FlowError('No request type in this project accepts just a summary and description. Add a simple "Report a repair" request type (summary + description) and try again.');
+}
+
+async function createRequest(desk, type, summary, description) {
+  const res = await api.asUser().requestJira(route`/rest/servicedeskapi/request`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ serviceDeskId: desk.id, requestTypeId: type.id, requestFieldValues: { summary: summary.slice(0, 250), description } }),
+  });
+  if (!res.ok) {
+    await kvs.delete(`meta:deskType:${desk.projectKey}`);
+    throw new F.FlowError(`Jira refused the request (${res.status}): ${(await res.text()).slice(0, 200)}`);
+  }
+  return (await res.json()).issueKey;
+}
+
+// One click for single-person test sites (judges): you are every technician and the manager.
+resolver.define('assignAllToMe', wrap(async (req) => {
+  const current = { ...F.DEFAULT_SETTINGS, ...((await store.getSettings()) || {}) };
+  const me = { accountId: req.context.accountId, displayName: (await displayName(req.context.accountId)) || 'Technician' };
+  const technicians = Object.fromEntries(Object.keys(TRADES).map((t) => [t, me]));
+  const next = { ...current, technicians, managerAccountId: me.accountId };
+  await store.saveSettings(next);
+  return next;
+}));
+
+// One click for judges: fill the chosen service project with synthetic residents' requests.
+resolver.define('createSamples', wrap(async () => {
+  const settings = (await store.getSettings()) || {};
+  if (!settings.projectKey) throw new F.FlowError('Pick your service project in Settings first.');
+  const { desk, type } = await findDeskAndType(settings.projectKey);
+  const created = [];
+  const failed = [];
+  for (const s of SAMPLE_REQUESTS) {
+    try {
+      created.push(await createRequest(desk, type, s.summary, `${s.description}\n\n(Synthetic demo data — Maple Court is a fictional building.)`));
+    } catch (e) {
+      failed.push(e.message);
+    }
+  }
+  if (!created.length) throw new F.FlowError(failed[0] || 'No requests were created.');
+  return { created, requestType: type.name, failed: failed.length };
+}));
+
+resolver.define('runRemindersNow', wrap(async () => F.runReminders(deps('app'), { force: true })));
+
+export const ui = resolver.getDefinitions();
+
+// ---------------- Rovo agent actions (also exposed as MCP tools) ----------------
+
+function input(payload, name) {
+  return payload?.[name] ?? payload?.inputs?.[name];
+}
+
+function line(t) {
+  const tr = (TRADES[t.triage?.trade] || TRADES.other).label;
+  return `${t.key} · ${tr} · ${t.triage?.urgency} · ${F.STAGES[t.stage]} · visit ${t.attempts}${t.technician?.displayName ? ` · ${t.technician.displayName}` : ''} · "${(t.text || '').split('\n')[0].slice(0, 80)}"`;
+}
+
+export async function actionReportRepair(payload) {
+  const sentence = String(input(payload, 'message') || '').trim();
+  if (!sentence) return 'Please tell me what needs fixing, in one sentence.';
+  const settings = (await store.getSettings()) || {};
+  if (!settings.projectKey) return 'Xiaolin is not set up yet: an admin needs to choose the service project on the Xiaolin page.';
+  let issueKey;
+  try {
+    const { desk, type } = await findDeskAndType(settings.projectKey);
+    issueKey = await createRequest(desk, type, sentence, sentence);
+  } catch (e) {
+    return `I couldn't file it: ${e.message}`;
+  }
+  for (let i = 0; i < 12; i += 1) {
+    const t = await store.getTicket(issueKey);
+    if (t) return `Filed ${issueKey}. ${line(t)}. The resident will be asked to confirm before it closes.`;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return `Filed ${issueKey}. Xiaolin is triaging it now; the resident will be asked to confirm before it closes.`;
+}
+
+export async function actionListRepairs(payload) {
+  const filter = String(input(payload, 'filter') || 'open').toLowerCase();
+  const all = await store.listTickets();
+  const pick = {
+    open: (t) => F.OPEN_STAGES.includes(t.stage),
+    unverified: (t) => ['awaiting_resident', 'closed_unconfirmed'].includes(t.stage),
+    reopened: (t) => t.attempts > 1 && t.stage !== 'verified',
+    emergency: (t) => t.triage?.urgency === 'emergency' && t.stage !== 'verified',
+    all: () => true,
+  }[filter] || ((t) => F.OPEN_STAGES.includes(t.stage));
+  const rows = all.filter(pick).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, 25);
+  const m = F.metrics(all);
+  const head = `Verified by residents: ${m.verifiedByResident} of ${m.technicianSaidFixed} jobs technicians marked fixed${m.verifiedRate != null ? ` (${m.verifiedRate}%)` : ''}. Reopened: ${m.reopened}. Waiting for residents: ${m.waitingForResident}.`;
+  return rows.length ? `${head}\n${rows.map(line).join('\n')}` : `${head}\nNo ${filter} repairs.`;
+}
+
+export async function actionGetRepair(payload) {
+  const key = String(input(payload, 'issueKey') || '').trim().toUpperCase();
+  const t = key && (await store.getTicket(key));
+  if (!t) return `${key || 'That request'} is not tracked by Xiaolin.`;
+  const last = t.history.slice(-5).map((h) => `${h.at.slice(0, 16).replace('T', ' ')} ${h.type}${h.note ? ` (${h.note})` : ''}`).join('; ');
+  return `${line(t)}. Triage: ${t.triage.reason} History: ${last}`;
+}
+
+export async function actionRedispatch(payload) {
+  const key = String(input(payload, 'issueKey') || '').trim().toUpperCase();
+  const reason = String(input(payload, 'reason') || '');
+  try {
+    const t = await F.redispatch(deps('app'), key, { name: 'Rovo agent' }, reason);
+    return `Sent ${key} back out (visit ${t.attempts})${t.technician?.displayName ? ` to ${t.technician.displayName}` : ''}.`;
+  } catch (e) {
+    return e.message;
+  }
+}
+
+export async function actionConfirmRepair(payload, context) {
+  const key = String(input(payload, 'issueKey') || '').trim().toUpperCase();
+  const fixed = String(input(payload, 'fixed')).toLowerCase() === 'true' || input(payload, 'fixed') === true;
+  const note = String(input(payload, 'note') || '');
+  const actorId = payload?.context?.accountId || context?.principal?.accountId || context?.accountId;
+  try {
+    const t = await F.residentAnswer(deps('app'), key, { actorId, fixed, note, via: 'rovo' });
+    return fixed ? `Thanks — ${key} is confirmed fixed and closed.` : `Got it — ${key} is reopened and sent back out (visit ${t.attempts}).`;
+  } catch (e) {
+    return e.message;
+  }
+}

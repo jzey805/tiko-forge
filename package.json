@@ -1,0 +1,22 @@
+{
+  "name": "xiaolin-forge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Xiaolin: resident-confirmed repairs for Jira Service Management (Atlassian Codegeist 2026)",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "lint": "./.tools/node_modules/.bin/forge lint",
+    "deploy": "./.tools/node_modules/.bin/forge deploy",
+    "install-site": "./.tools/node_modules/.bin/forge install"
+  },
+  "dependencies": {
+    "@forge/api": "8.6.0",
+    "@forge/bridge": "7.5.0",
+    "@forge/kvs": "2.1.4",
+    "@forge/llm": "1.1.1",
+    "@forge/react": "12.6.1",
+    "@forge/resolver": "2.0.2",
+    "react": "^18.3.1"
+  }
+}
