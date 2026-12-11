@@ -175,7 +175,8 @@ async function findDeskAndTypeUncached(projectKey) {
   if (!desk) throw new F.FlowError(`No service project with key ${projectKey} found (or you can't see it).`);
   const rtRes = await api.asUser().requestJira(route`/rest/servicedeskapi/servicedesk/${desk.id}/requesttype?limit=50`, H);
   const types = rtRes.ok ? (await rtRes.json()).values || [] : [];
-  const score = (t) => (/maint|repair|fix|broken|fault/i.test(t.name) ? 0 : /request|help|email|general|other/i.test(t.name) ? 1 : 2);
+  // Prefer a generic intake type (any team can use it), then repair types, then anything simple.
+  const score = (t) => (/emailed request|general|ask a question|get help|get it help|other request/i.test(t.name) ? 0 : /maint|repair|fix|broken|fault/i.test(t.name) ? 1 : /request|help|question/i.test(t.name) ? 2 : 3);
   const ordered = [...types].sort((a, b) => score(a) - score(b));
   for (const t of ordered) {
     const fRes = await api.asUser().requestJira(route`/rest/servicedeskapi/servicedesk/${desk.id}/requesttype/${t.id}/field`, H);
@@ -300,14 +301,21 @@ export async function actionListRepairs(payload) {
   const pick = {
     open: (t) => F.OPEN_STAGES.includes(t.stage),
     unverified: (t) => ['awaiting_resident', 'closed_unconfirmed'].includes(t.stage),
-    reopened: (t) => t.attempts > 1 && t.stage !== 'verified',
+    // anything that came back after a "done", including ones since confirmed
+    reopened: (t) => t.attempts > 1 || (t.steps || []).some((x) => x.attempts > 1),
     emergency: (t) => t.triage?.urgency === 'emergency' && t.stage !== 'verified',
+    // "urgent" means urgent or emergency, still open
+    urgent: (t) => ['urgent', 'emergency'].includes(t.triage?.urgency) && F.OPEN_STAGES.includes(t.stage),
     all: () => true,
   }[filter] || ((t) => F.OPEN_STAGES.includes(t.stage));
-  const rows = all.filter(pick).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, 25);
+  const team = String(input(payload, 'team') || '').toLowerCase();
+  const teamKey = Object.keys(TEAMS).find((k) => k === team || TEAMS[k].label.toLowerCase().includes(team));
+  const rows = all
+    .filter(pick)
+    .filter((t) => !team || !teamKey || t.triage?.team === teamKey).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, 25);
   const m = F.metrics(all);
   const head = `Confirmed by requesters: ${m.verifiedByResident} of ${m.technicianSaidFixed} requests marked done${m.verifiedRate != null ? ` (${m.verifiedRate}%)` : ''}. Reopened: ${m.reopened}. Waiting for requesters: ${m.waitingForResident}.`;
-  return rows.length ? `${head}\n${rows.map(line).join('\n')}` : `${head}\nNo ${filter} repairs.`;
+  return rows.length ? `${head}\n${rows.length} ${filter} request(s):\n${rows.map(line).join('\n')}` : `${head}\nNo ${filter} requests.`;
 }
 
 export async function actionGetRepair(payload) {

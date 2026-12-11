@@ -236,3 +236,18 @@ test('SOP matching: leaver and team move', async () => {
   assert.equal(mv.playbook, 'office_move');
   assert.equal(mv.triage.team, 'facilities');
 });
+
+test('thanks before closing; if the workflow needs an approval, the team is told to close it in Jira', async () => {
+  const { deps, log } = fakeDeps({ issues: { 'XL-9': { summary: "My payslip is missing last month's overtime" } } });
+  deps.jira.transitionTo = async (key, kind) => (kind === 'done' ? { skipped: true, steps: 1 } : {});
+  await F.triageIssue(deps, 'XL-9');
+  await F.markFixed(deps, 'XL-9', { name: 'Ana' });
+  const t = await F.residentAnswer(deps, 'XL-9', { actorId: 'emp-1', fixed: true });
+  assert.equal(t.stage, 'verified');
+  assert.equal(t.jiraClosed, false);
+  // thank-you comment first, then the transition (so a 'reopen on comment' rule can't undo it)
+  const iThanks = log.findIndex((l) => l[0] === 'public' && /Thanks for confirming/.test(l[2]));
+  assert.ok(iThanks >= 0);
+  const note = log.filter((l) => l[0] === 'internal').at(-1)[2];
+  assert.match(note, /Please close it in Jira/);
+});

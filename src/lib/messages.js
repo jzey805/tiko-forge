@@ -42,9 +42,14 @@ export function askRequester({ key, assigneeName, attempt, language }) {
   return `${who} says ${key} is done${attempt > 1 ? ` (attempt ${attempt})` : ''}.\nIs it really sorted?\nTap "Yes, it's sorted" or "No, not yet" on the portal, or just reply to this message.\n${SIGN.en}`;
 }
 
-export function thanksVerified({ key, language }) {
-  if (lang(language) === 'zh') return `谢谢确认，${key} 已完成。\n${SIGN.zh}`;
-  return `Thanks for confirming — ${key} is closed.\n${SIGN.en}`;
+export function thanksVerified({ key, language, closed = true }) {
+  if (!closed) {
+    // The Jira workflow has a step Xiaolin can't take for you (an approval, say): be honest about it.
+    if (lang(language) === 'zh') return `请求人已确认 ${key} 办好了，但 Jira 流程还有一步小邻做不了（比如审批）。请在 Jira 里关单。\n${SIGN.zh}`;
+    return `The requester confirmed ${key} is done, but this Jira workflow has a step Xiaolin can't take (an approval, for example). Please close it in Jira.\n${SIGN.en}`;
+  }
+  if (lang(language) === 'zh') return `谢谢确认，${key} 现在关单。\n${SIGN.zh}`;
+  return `Thanks for confirming — closing ${key} now.\n${SIGN.en}`;
 }
 
 export function reopened({ key, attempt, assigneeName, language }) {

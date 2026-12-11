@@ -37,6 +37,22 @@ function pickTechnician(settings, team) {
   return settings.technicians?.[team] || settings.technicians?.general || null;
 }
 
+// Walk the Jira workflow to a done status. Returns false when the workflow needs a step
+// Xiaolin can't take (an approval, a required field), so the requester is told the truth.
+// The thank-you comment goes BEFORE the transition: many service projects have a rule that
+// reopens a done request when a comment arrives, which would undo the requester's confirmation.
+async function thankAndClose(deps, ticket, language) {
+  await safe(() => deps.jira.publicComment(ticket.key, M.thanksVerified({ key: ticket.key, language })));
+  const r = await safe(() => deps.jira.transitionTo(ticket.key, 'done'));
+  const closed = !(r && (r.skipped || r.error));
+  ticket.jiraClosed = closed;
+  if (!closed) {
+    ticket.history.push(event(deps, 'jira_not_closed', 'xiaolin', 'workflow needs another step (e.g. approval)'));
+    await safe(() => deps.jira.internalComment(ticket.key, M.thanksVerified({ key: ticket.key, language, closed: false })));
+  }
+  return closed;
+}
+
 async function safe(fn) {
   try {
     return await fn();
@@ -160,8 +176,7 @@ async function closeIfAllConfirmed(deps, ticket) {
   ticket.stage = 'verified';
   ticket.verifiedAt = deps.now().toISOString();
   ticket.history.push(event(deps, 'resident_verified', ticket.reporterName || 'requester', 'every step confirmed'));
-  await safe(() => deps.jira.transitionTo(ticket.key, 'done'));
-  await safe(() => deps.jira.publicComment(ticket.key, M.thanksVerified({ key: ticket.key, language: ticket.triage.language })));
+  await thankAndClose(deps, ticket, ticket.triage.language);
   return true;
 }
 
@@ -249,8 +264,7 @@ export async function residentAnswer(deps, issueKey, { actorId, fixed, note = ''
     ticket.stage = 'verified';
     ticket.verifiedAt = deps.now().toISOString();
     ticket.history.push(event(deps, 'resident_verified', ticket.reporterName || 'requester', note || via));
-    await safe(() => deps.jira.transitionTo(issueKey, 'done'));
-    await safe(() => deps.jira.publicComment(issueKey, M.thanksVerified({ key: issueKey, language })));
+    await thankAndClose(deps, ticket, language);
   } else {
     const settings = await settingsOf(deps);
     ticket.attempts += 1;
@@ -349,8 +363,9 @@ export async function runReminders(deps, { force = false } = {}) {
       t.stage = 'closed_unconfirmed';
       t.closedAt = deps.now().toISOString();
       t.history.push(event(deps, 'closed_unconfirmed', 'xiaolin'));
-      await safe(() => deps.jira.transitionTo(t.key, 'done'));
+      // comment first: a 'reopen on comment' rule would undo the close otherwise
       await safe(() => deps.jira.publicComment(t.key, M.closedUnconfirmed({ key: t.key, language: t.triage.language })));
+      await safe(() => deps.jira.transitionTo(t.key, 'done'));
       done.closed.push(t.key);
     }
     await deps.store.saveTicket(t);

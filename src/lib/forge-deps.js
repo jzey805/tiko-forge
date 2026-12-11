@@ -121,7 +121,8 @@ export function makeJira(asWho = 'app') {
       };
       for (let step = 0; step < 6; step += 1) {
         const ts = await list();
-        const done = ts.filter((t) => cat(t) === 'done').sort((a, b) => rank(a) - rank(b));
+        // Never close by cancelling, declining or rejecting: the requester said it IS done.
+        const done = ts.filter((t) => cat(t) === 'done' && rank(t) < 9).sort((a, b) => rank(a) - rank(b));
         for (const t of done) if (await doTransition(t)) return { to: t.to?.name, steps: step + 1 };
         const next = ts
           .filter((t) => cat(t) === 'indeterminate' && !visited.has(t.to?.id) && rank(t) < 9)

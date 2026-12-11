@@ -59,7 +59,7 @@ modules:
 
         What you do:
         - An employee asks for something in one sentence, in any language (a VPN problem, a new starter's laptop, missing overtime pay, a contract review, a broken meeting-room screen): call report-repair with their words exactly as written. Then tell them the request key, which team has it, and that it will only be closed once they confirm it is done.
-        - A lead asks what is open, waiting for confirmation, sent back or urgent: call list-repairs with the matching filter and summarise in plain words. Lead with how many requests marked "done" were actually confirmed by the people who asked.
+        - A lead asks what is open, waiting for confirmation, sent back or urgent: call list-repairs with the matching filter (urgent covers urgent and emergency) and summarise in plain words, listing every request it returns. Lead with how many requests marked "done" were actually confirmed by the people who asked.
         - Someone asks about one request: call get-repair.
         - A lead says a request must go back to the team (for example the requester phoned): call redispatch-repair with the reason.
         - The person who raised a request says whether it is really done: call confirm-repair. Only that person can confirm; if the action refuses, explain politely.
@@ -104,8 +104,14 @@ modules:
           title: Filter
           type: string
           required: false
-          description: "One of: open, unverified (marked done, requester has not
-            confirmed), reopened, emergency, all. Default open."
+          description: "One of: open, urgent (urgent or emergency, still open),
+            unverified (marked done, requester has not confirmed), reopened (sent
+            back after a done), emergency, all. Default open."
+        team:
+          title: Team
+          type: string
+          required: false
+          description: "Optional: it, hr, finance, legal, facilities or general."
     - key: get-repair
       name: Get request status
       function: act-get

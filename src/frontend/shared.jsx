@@ -20,6 +20,7 @@ export const EVENT_TEXT = {
   technician_fixed: 'Assignee said done',
   needs_help: 'Assignee asked for help',
   resident_verified: 'Requester confirmed done',
+  jira_not_closed: 'Confirmed, but the Jira workflow needs another step (e.g. approval) before it closes',
   resident_reopened: 'Requester said not yet',
   redispatched: 'Sent back out',
   reassigned: 'Assignee changed',
