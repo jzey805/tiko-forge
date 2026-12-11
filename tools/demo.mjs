@@ -15,6 +15,7 @@ const settings = {
   maxReminders: 2,
 };
 const issues = {};
+const gates = {}; // the issue property Tiko's workflow validator reads
 const deps = {
   jira: {
     getIssue: async (key) => ({ key, id: key, reporterId: 'requester', reporterName: 'Requester', ...issues[key] }),
@@ -23,6 +24,7 @@ const deps = {
     assign: async () => {},
     addLabels: async () => {},
     transitionTo: async () => ({}),
+    setCloseGate: async (key, allowed) => (gates[key] = allowed),
   },
   store: {
     getTicket: async (k) => (tickets.has(k) ? structuredClone(tickets.get(k)) : null),
@@ -90,3 +92,25 @@ console.log({
   openNow: m.open,
 });
 console.log(`\nIf the assignee could close requests themselves, ${m.technicianSaidFixed} would count as done. Requesters confirmed ${m.verifiedByResident}.\n`);
+
+// 5. An AI agent says a request is resolved and tries to close it through the Jira API.
+const locked = keyOf['Locked out of my account after the password reset'];
+const allowed = gates[locked] !== false; // the validator: issue.properties['tiko-close']?.allowed != false
+console.log(`An AI agent tries to close ${locked} ("Locked out of my account…") before the requester has said anything:`);
+console.log(`  with Tiko's workflow validator on: ${allowed ? 'closed' : 'Jira refuses: "Only the person who asked can close this request."'}`);
+console.log('    (the validator\'s check, run here in memory; seen on a real Jira site on 11 Dec 2026, see docs/CLAIMS.md)');
+await F.closedInJira(deps, locked, { actorId: 'agent-1', actorName: 'AI agent', actorType: 'app' });
+const t = await deps.store.getTicket(locked);
+console.log(`  without the validator: Tiko sees the close, moves it back (${t.stage === 'awaiting_resident' ? 'waiting for the requester' : t.stage}) and asks the requester.`);
+await F.residentAnswer(deps, locked, { actorId: 'requester', fixed: false, note: 'still locked out' });
+const after = F.metrics(await deps.store.listTickets());
+console.log(`  the requester says "not yet": back to IT. Dashboard: closed by AI agents ${after.agentClosed}, sent back ${after.agentSentBack}.\n`);
+
+// 6. Routing on 200 requests the rules were not written from (see tools/routing.mjs and docs/CLAIMS.md).
+const { score, SETS } = await import('./routing.mjs');
+const fs = await import('node:fs');
+for (const [name, file] of Object.entries(SETS)) {
+  const r = score(JSON.parse(fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')));
+  console.log(`Routing, ${name}: ${r.rightTeam}/${r.n} right team, ${r.toDesk} to the desk, ${r.wrongTeam} wrong team; emergencies caught ${r.emergencies - r.emergencyMissed}/${r.emergencies}`);
+}
+console.log('Every miss: node tools/routing.mjs --misses\n');

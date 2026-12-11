@@ -1,8 +1,10 @@
 # Tiko: repeated work, one pipeline, closed only when you confirm
 
+[![test](https://github.com/jzey805/tiko-forge/actions/workflows/test.yml/badge.svg)](https://github.com/jzey805/tiko-forge/actions/workflows/test.yml)
+
 Tiko turns the work every team repeats in Jira Service Management into one pipeline, with one rule: only the person who asked can close it.
 
-**Install link and a 12-minute testing guide:** [docs/JUDGES.md](docs/JUDGES.md) · Forge app for Jira Service Management, Rovo agent and MCP tools · Codegeist 2026, Apps for Business Teams
+**Install link and a 12-minute testing guide:** [docs/JUDGES.md](docs/JUDGES.md) · **Every claim and its evidence:** [docs/CLAIMS.md](docs/CLAIMS.md) · Forge app for Jira Service Management, Rovo agent and MCP tools · Codegeist 2026, Apps for Business Teams
 
 ![Jira refuses an early close](docs/img/jira-refuses-early-close.png)
 *With Tiko's workflow validator on, Jira itself refuses to close a request until the person who asked confirms it, for a person, an automation rule, a bot or an AI agent.*
@@ -13,7 +15,7 @@ Tiko turns the work every team repeats in Jira Service Management into one pipel
 
 **Build with context:** Tiko gives every team in Jira Service Management the context their requests are missing: whether the person who asked says it's actually done.
 
-Employees say what they need in one sentence, in any language: on the portal, by email, or to the Rovo agent. Tiko works out the team (IT, People/HR, Finance, Legal, Facilities), the kind of request and the urgency, then assigns it. Whoever handles it, a person or an AI agent, presses **Done**. **The request does not close until the person who asked confirms it.** "Not yet" sends it straight back.
+Employees say what they need in one sentence: on the portal, by email, or to the Rovo agent. Tiko works out the team (IT, People/HR, Finance, Legal, Facilities), the kind of request and the urgency, then assigns it. Whoever handles it, a person or an AI agent, presses **Done**. **The request does not close until the person who asked confirms it.** "Not yet" sends it straight back.
 
 ## Examples (built into the app: Settings → Load example requests)
 | Team | Someone says… | Closed only when… |
@@ -39,5 +41,7 @@ Employees say what they need in one sentence, in any language: on the portal, by
 
 - Testing guide for judges: [docs/JUDGES.md](docs/JUDGES.md)
 - MCP skill: [skill.md](skill.md)
-- Lifecycle logic: `src/lib/flow.js` (pure, unit tested: `npm test`)
+- Lifecycle logic: `src/lib/flow.js` (pure, 47 tests: `npm test`)
+- Check it in one minute without installing: `npm install && npm run demo` runs the 18 examples, a requester saying "not yet", a playbook, an AI agent trying to close a request early, and routing on 200 labelled requests the rules were not written from
+- Routing on requests it has never seen: 69 of 100 to the right team, 16 to the desk for a person, 15 to the wrong team ([docs/CLAIMS.md](docs/CLAIMS.md), `node tools/routing.mjs --misses`)
 - Data is stored only in Forge KVS and Jira (Runs on Atlassian). All demo data is synthetic (Maple & Co. is a fictional company).

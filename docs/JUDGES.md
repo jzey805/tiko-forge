@@ -1,6 +1,6 @@
 # Tiko: testing guide for judges
 
-**What it is:** employees say what they need in one sentence, in any language. Tiko works out the team (IT, People/HR, Finance, Legal, Facilities), the kind of request and the urgency, then assigns it. The assignee gets two buttons: **Done** and **Need help**. **The request does not close when the assignee taps Done.** Tiko asks the person who raised it first. "Yes" closes it. "Not yet" sends it straight back and counts the attempt.
+**What it is:** employees say what they need in one sentence (the rules read English and Chinese best). Tiko works out the team (IT, People/HR, Finance, Legal, Facilities), the kind of request and the urgency, then assigns it. The assignee gets two buttons: **Done** and **Need help**. **The request does not close when the assignee taps Done.** Tiko asks the person who raised it first. "Yes" closes it. "Not yet" sends it straight back and counts the attempt.
 
 **Needs:** an Atlassian Cloud site with **Jira Service Management** and **Rovo enabled**, and you as **site admin**. The Rovo agent and MCP tools need Rovo. Everything else (triage, buttons, portal confirmation, dashboard) works without it.
 **Time:** about 12 minutes. All data is synthetic: *Maple & Co.* is a fictional company.
@@ -85,7 +85,7 @@ The app exposes `raise-request`, `list-requests`, `get-request` and `confirm-req
 After steps 4 and 5: **Marked done by teams 2 · Confirmed by requesters 2 · Sent back by requesters 2**. If you also mark the VPN request done and press **Nudge requesters now** three times without answering, it becomes **Closed, never confirmed: 1**. That is exactly the gap Tiko makes visible: an assignee-only close would have counted it as done.
 
 ## Known limits, stated plainly
-- Routing uses built-in keyword rules unless an admin turns on Forge LLM in Settings. Unusual wording can land in **General**; reassign it in Jira, or turn on Forge LLM.
+- Routing uses built-in keyword rules unless an admin turns on Forge LLM in Settings. On 100 requests the rules had never seen, 69 went to the right team, 16 to **General** for a person and 15 to the wrong team; requests in languages other than English and Chinese often land in General ([CLAIMS.md](CLAIMS.md)). Reassign in Jira, or turn on Forge LLM.
 - Jira opens the **Tiko issue panel collapsed** each time, which we can't change. The right-hand **Tiko** card always shows the status, and the panel opens with one click.
 - Playbook steps live inside the request as a checklist, not as Jira subtasks, so each team's work stays in one place for the requester.
 - If the project's workflow needs extra required fields to close, Tiko marks the request confirmed but leaves the status for an agent to move.

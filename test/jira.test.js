@@ -1,0 +1,240 @@
+// The real Jira adapter (src/lib/jira.js) against an in-memory fake of the Jira REST API.
+// The fake enforces Tiko's workflow validator the way manifest.yml declares it:
+//   issue.properties['tiko-close']?.allowed != false
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeJiraClient, adfToText } from '../src/lib/jira.js';
+import * as F from '../src/lib/flow.js';
+
+const cat = { Open: 'new', 'In progress': 'indeterminate', Assessment: 'indeterminate', Review: 'indeterminate', 'Waiting for customer': 'indeterminate', Resolved: 'done', Done: 'done', Canceled: 'done', Declined: 'done' };
+const to = (name) => ({ id: name, name, statusCategory: { key: cat[name] } });
+const RESOLUTION = { resolution: { required: true, hasDefaultValue: false, allowedValues: [{ id: '10', name: "Won't do" }, { id: '11', name: 'Done' }] } };
+
+// Simple service request workflow, with Cancel listed first so a naive "first done transition" would cancel.
+const IT_FLOW = {
+  Open: [
+    { id: '91', name: 'Cancel request', to: to('Canceled') },
+    { id: '11', name: 'Start progress', to: to('In progress') },
+    { id: '31', name: 'Wait for customer', to: to('Waiting for customer') },
+    { id: '21', name: 'Resolve', to: to('Resolved'), fields: RESOLUTION },
+  ],
+  'In progress': [
+    { id: '31', name: 'Wait for customer', to: to('Waiting for customer') },
+    { id: '21', name: 'Resolve', to: to('Resolved'), fields: RESOLUTION },
+  ],
+  'Waiting for customer': [
+    { id: '41', name: 'Back to work', to: to('In progress') },
+    { id: '21', name: 'Resolve', to: to('Resolved'), fields: RESOLUTION },
+  ],
+  Resolved: [{ id: '51', name: 'Reopen', to: to('In progress') }],
+};
+
+// Multi-step workflow (like the stock Facilities template): Open -> Assessment -> Review -> Resolved, Decline everywhere.
+const FACILITIES_FLOW = {
+  Open: [{ id: '1', name: 'Decline', to: to('Declined') }, { id: '2', name: 'Start assessment', to: to('Assessment') }],
+  Assessment: [{ id: '3', name: 'Decline', to: to('Declined') }, { id: '4', name: 'Send to review', to: to('Review') }],
+  Review: [{ id: '5', name: 'Decline', to: to('Declined') }, { id: '6', name: 'Resolve', to: to('Resolved') }],
+};
+
+function fakeJira({ flow = IT_FLOW, validator = true, jsmComments = true, reopenOnce = false } = {}) {
+  const issues = {};
+  const calls = [];
+  const res = (status, body) => new Response(body == null ? null : JSON.stringify(body), { status });
+  const issue = (key) =>
+    (issues[key] ||= { status: 'Open', props: {}, comments: [], labels: [], assignee: null, resolution: null, reopened: false, summary: 'My payslip is missing overtime', reporter: 'emp-1' });
+
+  // A direct REST call, the way a person, an automation rule, a bot or an AI agent would close a request.
+  function transition(key, id, fields) {
+    const i = issue(key);
+    const t = (flow[i.status] || []).find((x) => x.id === id);
+    if (!t) return res(400, { errorMessages: ['Transition not available'] });
+    for (const [f, spec] of Object.entries(t.fields || {})) if (spec.required && !fields?.[f]) return res(400, { errors: { [f]: 'required' } });
+    if (validator && cat[t.to.name] === 'done' && i.props['tiko-close']?.allowed === false) {
+      return res(400, { errorMessages: ['Only the person who asked can close this request.'] });
+    }
+    i.status = t.to.name;
+    if (fields?.resolution) i.resolution = fields.resolution.id;
+    if (reopenOnce && cat[i.status] === 'done' && !i.reopened) {
+      i.reopened = true; // an automation rule reopening it a moment later
+      i.status = 'In progress';
+    }
+    return res(204);
+  }
+
+  async function requestJira(r, opts = {}) {
+    const path = r.value_ ?? String(r);
+    const method = opts.method || 'GET';
+    const body = opts.body ? JSON.parse(opts.body) : null;
+    calls.push([method, path]);
+    let m;
+    if ((m = path.match(/^\/rest\/api\/3\/issue\/([^/?]+)\/properties\/([^/?]+)$/)) && method === 'PUT') {
+      issue(m[1]).props[m[2]] = body;
+      return res(200, {});
+    }
+    if ((m = path.match(/^\/rest\/api\/3\/issue\/([^/?]+)\/transitions/))) {
+      const i = issue(m[1]);
+      if (method === 'GET') return res(200, { transitions: flow[i.status] || [] });
+      return transition(m[1], body.transition.id, body.fields);
+    }
+    if ((m = path.match(/^\/rest\/servicedeskapi\/request\/([^/?]+)\/comment$/))) {
+      if (!jsmComments) return res(404, { errorMessage: 'not a service request' });
+      issue(m[1]).comments.push({ text: body.body, public: body.public, via: 'jsm' });
+      return res(201, {});
+    }
+    if ((m = path.match(/^\/rest\/api\/3\/issue\/([^/?]+)\/comment$/))) {
+      const internal = (body.properties || []).some((p) => p.key === 'sd.public.comment' && p.value.internal);
+      issue(m[1]).comments.push({ text: adfToText(body.body).trim(), public: !internal, via: 'jira' });
+      return res(201, {});
+    }
+    if ((m = path.match(/^\/rest\/api\/3\/issue\/([^/?]+)\/assignee$/))) {
+      issue(m[1]).assignee = body.accountId;
+      return res(204);
+    }
+    if ((m = path.match(/^\/rest\/api\/3\/issue\/([^/?]+)$/)) && method === 'PUT') {
+      issue(m[1]).labels.push(...body.update.labels.map((l) => l.add));
+      return res(204);
+    }
+    if ((m = path.match(/^\/rest\/api\/3\/issue\/([^/?]+)\?/))) {
+      const i = issue(m[1]);
+      return res(200, {
+        key: m[1],
+        id: '100',
+        fields: {
+          summary: i.summary,
+          description: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Worked 6 extra hours.' }] }] },
+          reporter: { accountId: i.reporter, displayName: 'Mia' },
+          project: { key: 'HELP' },
+          status: { name: i.status, statusCategory: { key: cat[i.status] } },
+        },
+      });
+    }
+    return res(404, { errorMessages: [`fake has no ${method} ${path}`] });
+  }
+  return { requestJira, issue, transition, calls };
+}
+
+const noSleep = { sleep: async () => {} };
+
+test('adapter: a close never picks Cancel, and fills the resolution with "Done"', async () => {
+  const fake = fakeJira();
+  const jira = makeJiraClient(fake.requestJira, noSleep);
+  const r = await jira.transitionTo('HELP-1', 'done');
+  assert.equal(r.to, 'Resolved');
+  assert.equal(fake.issue('HELP-1').status, 'Resolved');
+  assert.equal(fake.issue('HELP-1').resolution, '11');
+});
+
+test('adapter: walks a multi-step workflow forward to Resolved and never declines', async () => {
+  const fake = fakeJira({ flow: FACILITIES_FLOW });
+  const jira = makeJiraClient(fake.requestJira, noSleep);
+  const r = await jira.transitionTo('FAC-1', 'done');
+  assert.equal(fake.issue('FAC-1').status, 'Resolved');
+  assert.equal(r.steps, 3);
+});
+
+test('adapter: a transition that needs a field Tiko cannot fill is skipped, not forced', async () => {
+  const flow = { Open: [{ id: '7', name: 'Resolve', to: to('Resolved'), fields: { customfield_1: { required: true, hasDefaultValue: false } } }] };
+  const fake = fakeJira({ flow });
+  const r = await makeJiraClient(fake.requestJira, noSleep).transitionTo('HELP-2', 'done');
+  assert.equal(r.skipped, true);
+  assert.equal(fake.issue('HELP-2').status, 'Open');
+});
+
+test('adapter: if an automation rule reopens the request after Tiko closes it, Tiko closes it again once', async () => {
+  const fake = fakeJira({ reopenOnce: true });
+  const r = await makeJiraClient(fake.requestJira, noSleep).transitionTo('HELP-3', 'done');
+  assert.equal(r.reclosed, true);
+  assert.equal(fake.issue('HELP-3').status, 'Resolved');
+});
+
+test('adapter: "waiting" and "open" pick the matching status', async () => {
+  const fake = fakeJira();
+  const jira = makeJiraClient(fake.requestJira, noSleep);
+  await jira.transitionTo('HELP-4', 'open');
+  assert.equal(fake.issue('HELP-4').status, 'In progress');
+  await jira.transitionTo('HELP-4', 'waiting');
+  assert.equal(fake.issue('HELP-4').status, 'Waiting for customer');
+});
+
+test('adapter: with the gate shut, the validator refuses the close and Tiko does not get round it', async () => {
+  const fake = fakeJira();
+  const jira = makeJiraClient(fake.requestJira, noSleep);
+  await jira.setCloseGate('HELP-5', false);
+  const r = await jira.transitionTo('HELP-5', 'done');
+  assert.equal(r.skipped, true);
+  assert.notEqual(cat[fake.issue('HELP-5').status], 'done');
+});
+
+test('adapter: setCloseGate stores the flag the validator reads, and throws when Jira refuses', async () => {
+  const fake = fakeJira();
+  await makeJiraClient(fake.requestJira, noSleep).setCloseGate('HELP-6', false);
+  assert.equal(fake.issue('HELP-6').props['tiko-close'].allowed, false);
+  const refusing = makeJiraClient(async () => new Response('{}', { status: 403 }), noSleep);
+  await assert.rejects(refusing.setCloseGate('HELP-6', true), /close gate failed: 403/);
+});
+
+test('adapter: comments go through JSM first; on a plain Jira issue an internal note stays internal', async () => {
+  const jsm = fakeJira();
+  const a = makeJiraClient(jsm.requestJira, noSleep);
+  await a.publicComment('HELP-7', 'Tiko here');
+  assert.deepEqual(jsm.issue('HELP-7').comments[0], { text: 'Tiko here', public: true, via: 'jsm' });
+
+  const plain = fakeJira({ jsmComments: false });
+  const b = makeJiraClient(plain.requestJira, noSleep);
+  await b.internalComment('HELP-8', 'note for the team');
+  await b.publicComment('HELP-8', 'note for the requester');
+  assert.deepEqual(plain.issue('HELP-8').comments.map((c) => [c.public, c.via]), [[false, 'jira'], [true, 'jira']]);
+});
+
+test('adapter: getIssue turns the description into plain text and reads the reporter', async () => {
+  const fake = fakeJira();
+  const i = await makeJiraClient(fake.requestJira, noSleep).getIssue('HELP-9');
+  assert.equal(i.description, 'Worked 6 extra hours.');
+  assert.equal(i.reporterId, 'emp-1');
+  assert.equal(i.status, 'Open');
+});
+
+// End to end: Tiko's real flow + real adapter + fake Jira with the validator on.
+function store(settings) {
+  const tickets = new Map();
+  return {
+    getTicket: async (k) => (tickets.has(k) ? structuredClone(tickets.get(k)) : null),
+    saveTicket: async (t) => tickets.set(t.key, structuredClone(t)),
+    listTickets: async () => [...tickets.values()].map((t) => structuredClone(t)),
+    getSettings: async () => settings,
+  };
+}
+
+test('end to end: an AI agent cannot close early; the requester confirming closes it', async () => {
+  const fake = fakeJira();
+  const settings = { technicians: { hr: { accountId: 'hr-1', displayName: 'Ana (People)' } }, managerAccountId: 'lead', reminderHours: 24, maxReminders: 2 };
+  const deps = { jira: makeJiraClient(fake.requestJira, noSleep), store: store(settings), llmChat: null, now: () => new Date('2026-12-11T09:00:00Z') };
+
+  await F.triageIssue(deps, 'HELP-28');
+  assert.equal(fake.issue('HELP-28').props['tiko-close'].allowed, false);
+  assert.equal(fake.issue('HELP-28').assignee, 'hr-1');
+
+  // An agent (or a rule, a bot, a person) tries to close it through the REST API.
+  const agent = fake.transition('HELP-28', '21', { resolution: { id: '11' } });
+  assert.equal(agent.status, 400);
+  assert.equal(fake.issue('HELP-28').status, 'Open');
+
+  await F.markFixed(deps, 'HELP-28', { name: 'Ana (People)' });
+  assert.equal(fake.issue('HELP-28').status, 'Waiting for customer');
+  assert.equal(fake.issue('HELP-28').props['tiko-close'].allowed, false);
+
+  await F.residentAnswer(deps, 'HELP-28', { actorId: 'emp-1', fixed: true });
+  assert.equal(fake.issue('HELP-28').status, 'Resolved');
+  assert.equal(fake.issue('HELP-28').resolution, '11');
+  assert.equal(fake.issue('HELP-28').props['tiko-close'].allowed, false, 'gate shut again after the close');
+});
+
+test('end to end: someone other than the requester cannot confirm, so the request stays open', async () => {
+  const fake = fakeJira();
+  const settings = { technicians: {}, reminderHours: 24, maxReminders: 2 };
+  const deps = { jira: makeJiraClient(fake.requestJira, noSleep), store: store(settings), llmChat: null, now: () => new Date('2026-12-11T09:00:00Z') };
+  await F.triageIssue(deps, 'HELP-29');
+  await F.markFixed(deps, 'HELP-29', {});
+  await assert.rejects(F.residentAnswer(deps, 'HELP-29', { actorId: 'someone-else', fixed: true }));
+  assert.notEqual(cat[fake.issue('HELP-29').status], 'done');
+});

@@ -1,0 +1,61 @@
+# Every claim, and what backs it
+
+Each line says what we claim, where to check it, and how strong the evidence is. "In memory" means the check runs on your machine with `npm test`, `npm run demo` or `node tools/routing.mjs`, no Atlassian site needed. "On a site" means we did it on a real Jira Service Management site and wrote down what we saw.
+
+## The rule: only the person who asked can close a request
+
+| Claim | Check it | Evidence |
+|---|---|---|
+| A team's **Done** does not close the request; Tiko asks the requester, "yes" closes it, "not yet" sends it back and counts the attempt | `test/flow.test.js` "full loop…"; `npm run demo` step 2 | In memory, and on a site (11 Dec 2026, fresh install on a second site: XL-19 marked Done, confirmed in the portal, Jira status Done) |
+| With Tiko's workflow validator on the Done transition, **Jira itself refuses** to close a request Tiko tracks, in the UI and through the REST API, until the requester confirms | `manifest.yml` (`jira:workflowValidator`, expression `issue.properties['tiko-close']?.allowed != false`); `test/jira.test.js` "end to end: an AI agent cannot close early…" | On a site (11 Dec 2026, HELP-28 on our dev site: REST transition returned 400 with Tiko's message, the Jira "Mark as done" dialog showed the same error, status stayed Open; the requester's "Yes, it's sorted" in the portal then closed it). Screenshot: [img/jira-refuses-early-close.png](img/jira-refuses-early-close.png). In memory, the fake Jira applies the same expression |
+| Tiko opens the gate only for the one close the requester confirmed, then shuts it again | `src/lib/flow.js` `moveTo`; `test/flow.test.js` "close gate…" | In memory; on a site the property read `{allowed:false}` again after the confirmed close (HELP-28) |
+| Without the validator, a close by an AI agent, a bot, a rule or a person is moved back and the requester is asked | `test/flow.test.js` "AI agent closes a request…"; `npm run demo` step 5 | In memory, and shown on a site in the demo video |
+| The dashboard counts closes by AI agents and how many requesters sent back | `src/lib/flow.js` `metrics`; `test/units.test.js` | In memory |
+| "Confirmed after done" can't pass 100% | `test/units.test.js` "dashboard: confirmed-after-done…" | In memory (a regression test: an earlier build showed 114%) |
+| Tiko never closes a request by cancelling or declining it, and walks multi-step workflows to Resolved | `src/lib/jira.js` `transitionTo`; `test/jira.test.js` | In memory against a fake Jira with Cancel and Decline offered first; on a site with the stock Facilities workflow |
+
+## Routing
+
+The rules (`src/lib/classify.js`) run by default and spend no AI credits. To see how good they are on requests they were not written from, a separate writer who never saw the rules wrote two sets of 100 employee requests, 20 per team, about 12–15% in languages other than English, each labelled with a team and an urgency: `test/fixtures/blind-requests.json` and `blind-requests-2.json`. Run `node tools/routing.mjs --misses` to see every result.
+
+| Set | Right team | To the desk for a person | Wrong team | Emergencies caught |
+|---|---|---|---|---|
+| Set 1, first run (blind) | 63 / 100 | 32 | 5 | 2 / 4 |
+| Set 1 after we improved the rules on it (no longer blind) | 94 / 100 | 0 | 6 | 4 / 4 |
+| **Set 2, held out, first run** | **69 / 100** | **16** | **15** | **3 / 6** |
+| Set 2 now | 69 / 100 | 16 | 15 | 6 / 6 |
+
+What this means:
+- **On requests the rules have never seen, about 7 in 10 go straight to the right team.** About 1 in 6 goes to the desk, where a person routes it. About 1 in 7 goes to the wrong team, and that team can send it on.
+- **We did not tune the rules on set 2's team misses.** The team numbers for set 2 are the held-out result.
+- **Set 2's first run missed 3 of 6 emergencies**: smoke in French, a person trapped in a lift in Spanish, and a swollen laptop battery. We then added emergency words in other languages, and all 6 are caught now. That fix was made after seeing these 3, so "6 / 6" is not a held-out number.
+- **The rules read English and Chinese best.** Requests in other languages often go to the desk. Optional AI routing (Forge LLM, off by default because it is billed) is not measured here.
+- `test/routing.test.js` fails if a rule change drops either set below these numbers or misses an emergency.
+
+| Claim | Check it | Evidence |
+|---|---|---|
+| The 18 built-in examples route as shown (IT 3, People/HR 4, Finance 3, Legal 3, Facilities 5; 7 urgent, 1 emergency, 3 playbooks) | `npm run demo`; `test/flow.test.js` "every example pack request…" | In memory, and on a site (11 Dec 2026, fresh install from the share link on a second site with no Rovo: the same 18, routed the same way) |
+| Routing spends no AI credits | `src/lib/classify.js` `classifyByRules`; `src/lib/forge-deps.js` `llmChat` returns null unless an admin turns AI on | Code |
+
+## Contracts and Rovo
+
+| Claim | Check it | Evidence |
+|---|---|---|
+| Tiko reads a .docx contract in a Forge action and hands it to its Rovo agent with the legal team's checks | `src/lib/contract.js`; `test/flow.test.js` "contract: reads .docx…" with `docs/samples/supply-contract-ar.docx` | In memory, and on a site (11 Dec 2026: the Rovo agent checked the sample Arabic contract, 3 ok, 4 to look at, 1 missing; screenshot [img/contract-check.png](img/contract-check.png)) |
+| Rovo results still parse when the agent rewrites the format | `test/flow.test.js` "contract results still parse…"; `test/units.test.js` | In memory |
+| The Rovo agent and MCP tools list, explain and confirm requests | `manifest.yml` (`rovo:agent`, `rovo:mcp`), `skill.md` | On a site (11 Dec 2026, after renaming the actions: "which requests were marked done but not confirmed?" answered HELP-27 from live data) |
+
+## Numbers we quote from elsewhere
+
+| Claim | Source |
+|---|---|
+| Letting the customer accept a resolution was first asked in 2013 | [JSDCLOUD-53](https://jira.atlassian.com/browse/JSDCLOUD-53) (closed as fixed in 2018 via portal transitions, [JSDCLOUD-40](https://jira.atlassian.com/browse/JSDCLOUD-40), 2016) |
+| Making the customer give a reason when closing: 532 votes, open since 2017 | [JSDCLOUD-4922](https://jira.atlassian.com/browse/JSDCLOUD-4922), read on 11 Dec 2026 |
+| Rovo agents can't read work-item attachments on their own yet | [JRACLOUD-97952](https://jira.atlassian.com/browse/JRACLOUD-97952) |
+
+## What is not proven
+
+- **No real users.** All data is synthetic (Maple & Co. is a fictional company).
+- **No outside tester yet.** Every site check above was done by us.
+- **Routing in languages other than English and Chinese is weak** without AI routing, and AI routing is not measured.
+- The two labelled sets were written by a model, not taken from a real service desk.

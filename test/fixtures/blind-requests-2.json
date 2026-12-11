@@ -1,0 +1,602 @@
+[
+ {
+  "summary": "cant log in after password reset",
+  "description": "Reset it this morning, new password says incorrect.",
+  "team": "it",
+  "urgency": "urgent"
+ },
+ {
+  "summary": "new phone, lost my authenticator",
+  "description": "Got a new iPhone and the old one is wiped. Can't get MFA codes.",
+  "team": "it",
+  "urgency": "urgent"
+ },
+ {
+  "summary": "monitor flickering",
+  "description": "Left screen flickers every few mins. Cable swapped already.",
+  "team": "it",
+  "urgency": "routine"
+ },
+ {
+  "summary": "laptop battery swollen, trackpad lifting and its hot",
+  "description": "Smells a bit like plastic. Unplugged it and left it on my desk.",
+  "team": "it",
+  "urgency": "emergency"
+ },
+ {
+  "summary": "wifi keeps dropping on 3rd floor",
+  "description": "Mostly near the east window desks.",
+  "team": "it",
+  "urgency": "routine"
+ },
+ {
+  "summary": "VPN wont connect from home",
+  "description": "Client demo in an hour, error 809.",
+  "team": "it",
+  "urgency": "urgent"
+ },
+ {
+  "summary": "need Adobe Acrobat Pro licence",
+  "description": "For editing contracts, manager is ok with it.",
+  "team": "it",
+  "urgency": "routine"
+ },
+ {
+  "summary": "printer jammed again",
+  "description": "The one by the kitchen, tray 2.",
+  "team": "it",
+  "urgency": "routine"
+ },
+ {
+  "summary": "access to the Finance shared drive pls",
+  "description": "Starting budget work next week.",
+  "team": "it",
+  "urgency": "routine"
+ },
+ {
+  "summary": "No puedo ver mi correo en el móvil desde ayer",
+  "description": "Me pide la contraseña una y otra vez.",
+  "team": "it",
+  "urgency": "routine"
+ },
+ {
+  "summary": "电脑蓝屏了,重启还是不行",
+  "description": "下午两点要给客户做汇报,急。",
+  "team": "it",
+  "urgency": "urgent"
+ },
+ {
+  "summary": "new starter laptop for Monday",
+  "description": "Need it imaged with standard apps, name is Tom Beckett.",
+  "team": "it",
+  "urgency": "routine"
+ },
+ {
+  "summary": "mailbox full cant send",
+  "description": "Says 50GB limit reached.",
+  "team": "it",
+  "urgency": "urgent"
+ },
+ {
+  "summary": "got weird email asking me to confirm my password",
+  "description": "Looks like it's from our own IT but link goes to a strange site. I did not click.",
+  "team": "it",
+  "urgency": "urgent"
+ },
+ {
+  "summary": "Mein Bildschirm bleibt nach dem Ruhezustand schwarz",
+  "description": "Hilft nur ein Neustart.",
+  "team": "it",
+  "urgency": "routine"
+ },
+ {
+  "summary": "can I get a second monitor",
+  "description": "Working from desk 4-112, have a dock.",
+  "team": "it",
+  "urgency": "routine"
+ },
+ {
+  "summary": "company mobile due for upgrade",
+  "description": "Current one is 3 yrs old and battery is dying.",
+  "team": "it",
+  "urgency": "routine"
+ },
+ {
+  "summary": "zoom licence expired",
+  "description": "Bumped back to the 40 min free limit.",
+  "team": "it",
+  "urgency": "routine"
+ },
+ {
+  "summary": "printing to the colour printer fails",
+  "description": "Job goes to queue and disappears.",
+  "team": "it",
+  "urgency": "routine"
+ },
+ {
+  "summary": "account locked, need to run payroll today",
+  "description": "Locked out of the HR system after too many tries.",
+  "team": "it",
+  "urgency": "urgent"
+ },
+ {
+  "summary": "November payslip missing",
+  "description": "Not in the portal, colleagues have theirs.",
+  "team": "hr",
+  "urgency": "routine"
+ },
+ {
+  "summary": "need employment letter for mortgage",
+  "description": "Bank wants it with salary and start date, appointment is tomorrow.",
+  "team": "hr",
+  "urgency": "urgent"
+ },
+ {
+  "summary": "how do I report sick leave",
+  "description": "Was off Tue and Wed with flu, no idea where to log it.",
+  "team": "hr",
+  "urgency": "routine"
+ },
+ {
+  "summary": "planning parental leave from March",
+  "description": "What's the process and how much do I get?",
+  "team": "hr",
+  "urgency": "routine"
+ },
+ {
+  "summary": "onboarding paperwork for new hire starting Monday",
+  "description": "She hasn't received any forms yet.",
+  "team": "hr",
+  "urgency": "routine"
+ },
+ {
+  "summary": "handing in my notice",
+  "description": "Want to know my notice period and final pay.",
+  "team": "hr",
+  "urgency": "routine"
+ },
+ {
+  "summary": "want to increase my pension contribution",
+  "description": "From 5 to 8 percent.",
+  "team": "hr",
+  "urgency": "routine"
+ },
+ {
+  "summary": "need P60 for tax return",
+  "description": "Lost the one from last year.",
+  "team": "hr",
+  "urgency": "routine"
+ },
+ {
+  "summary": "work visa expires Sunday",
+  "description": "Renewal application still pending, am I allowed to keep working?",
+  "team": "hr",
+  "urgency": "urgent"
+ },
+ {
+  "summary": "育児休暇の申請方法を教えてください",
+  "description": "来年の4月から取得したいです。",
+  "team": "hr",
+  "urgency": "routine"
+ },
+ {
+  "summary": "want to raise a complaint about my team lead",
+  "description": "Been going on for months, comments in meetings. Prefer to talk in private.",
+  "team": "hr",
+  "urgency": "routine"
+ },
+ {
+  "summary": "when is the mid year review due",
+  "description": "Haven't seen the form.",
+  "team": "hr",
+  "urgency": "routine"
+ },
+ {
+  "summary": "training budget for AWS cert",
+  "description": "Is there an allowance and who approves?",
+  "team": "hr",
+  "urgency": "routine"
+ },
+ {
+  "summary": "meu salário veio errado este mês",
+  "description": "Faltam uns 300 euros de horas extras.",
+  "team": "hr",
+  "urgency": "routine"
+ },
+ {
+  "summary": "मेरी छुट्टियों का बैलेंस कितना बचा है",
+  "description": "दिसंबर में 5 दिन लेने हैं।",
+  "team": "hr",
+  "urgency": "routine"
+ },
+ {
+  "summary": "remote work policy question",
+  "description": "Can I work from Lisbon for 3 weeks in summer?",
+  "team": "hr",
+  "urgency": "routine"
+ },
+ {
+  "summary": "خطاب تعريف بالراتب",
+  "description": "أحتاج خطاب للبنك يوضح راتبي ومدة عملي.",
+  "team": "hr",
+  "urgency": "routine"
+ },
+ {
+  "summary": "carry over of holiday days",
+  "description": "I have 8 left, does it roll over?",
+  "team": "hr",
+  "urgency": "routine"
+ },
+ {
+  "summary": "add my partner to health insurance",
+  "description": "Just got married.",
+  "team": "hr",
+  "urgency": "routine"
+ },
+ {
+  "summary": "I think I was overpaid last month",
+  "description": "Got paid twice for the bonus, want to pay it back.",
+  "team": "hr",
+  "urgency": "routine"
+ },
+ {
+  "summary": "expense claim rejected",
+  "description": "Said receipt missing but I attached it.",
+  "team": "finance",
+  "urgency": "routine"
+ },
+ {
+  "summary": "still no reimbursement for Berlin trip",
+  "description": "Submitted 5 weeks ago.",
+  "team": "finance",
+  "urgency": "routine"
+ },
+ {
+  "summary": "supplier says invoice 4471 is overdue and will stop deliveries",
+  "description": "Brightline Print, 60 days late.",
+  "team": "finance",
+  "urgency": "urgent"
+ },
+ {
+  "summary": "add new vendor",
+  "description": "Need to pay a freelancer designer, W8 and bank details ready.",
+  "team": "finance",
+  "urgency": "routine"
+ },
+ {
+  "summary": "PO needed for 10 laptops",
+  "description": "Quote from Northgate attached.",
+  "team": "finance",
+  "urgency": "routine"
+ },
+ {
+  "summary": "company card declined at hotel abroad",
+  "description": "Checkout is this morning.",
+  "team": "finance",
+  "urgency": "urgent"
+ },
+ {
+  "summary": "travel advance for conference in Madrid",
+  "description": "Leaving next month.",
+  "team": "finance",
+  "urgency": "routine"
+ },
+ {
+  "summary": "book flights to Singapore for 2 people",
+  "description": "12-16 Feb, economy ok.",
+  "team": "finance",
+  "urgency": "routine"
+ },
+ {
+  "summary": "customer wants refund for duplicate charge",
+  "description": "Order #88213, charged twice.",
+  "team": "finance",
+  "urgency": "routine"
+ },
+ {
+  "summary": "move budget from marketing events to software",
+  "description": "About 4k.",
+  "team": "finance",
+  "urgency": "routine"
+ },
+ {
+  "summary": "factura duplicada de proveedor",
+  "description": "Hemos recibido la misma factura dos veces, no sé si pagar.",
+  "team": "finance",
+  "urgency": "routine"
+ },
+ {
+  "summary": "note de frais pour le déjeuner client",
+  "description": "Je n'ai pas le ticket, seulement le relevé de carte.",
+  "team": "finance",
+  "urgency": "routine"
+ },
+ {
+  "summary": "发票报销流程",
+  "description": "出差打车的发票要怎么提交?",
+  "team": "finance",
+  "urgency": "routine"
+ },
+ {
+  "summary": "our invoice to Acme has wrong amount",
+  "description": "Need a credit note and reissue.",
+  "team": "finance",
+  "urgency": "routine"
+ },
+ {
+  "summary": "which cost centre for training",
+  "description": "Not sure whether it goes under my team or HR.",
+  "team": "finance",
+  "urgency": "routine"
+ },
+ {
+  "summary": "Reisekostenvorschuss für Messe",
+  "description": "Brauche 800 Euro Vorschuss, Abreise ist übermorgen.",
+  "team": "finance",
+  "urgency": "urgent"
+ },
+ {
+  "summary": "mileage claim rates",
+  "description": "Used my own car to visit a client, 140 miles.",
+  "team": "finance",
+  "urgency": "routine"
+ },
+ {
+  "summary": "close out old PO 2231",
+  "description": "All delivered, still showing open.",
+  "team": "finance",
+  "urgency": "routine"
+ },
+ {
+  "summary": "supplier emailed new bank details",
+  "description": "Says to pay to a new account from next payment run, looks a bit off.",
+  "team": "finance",
+  "urgency": "urgent"
+ },
+ {
+  "summary": "lost my company card",
+  "description": "Think I left it in a taxi.",
+  "team": "finance",
+  "urgency": "urgent"
+ },
+ {
+  "summary": "NDA needed for prospect meeting tomorrow",
+  "description": "Company is Harbor Analytics, mutual NDA fine.",
+  "team": "legal",
+  "urgency": "urgent"
+ },
+ {
+  "summary": "vendor contract renewal coming up",
+  "description": "Cloudwave hosting ends 31 Jan, they want a 3 year term.",
+  "team": "legal",
+  "urgency": "routine"
+ },
+ {
+  "summary": "customer sent a data deletion request",
+  "description": "Says they want all their data removed, got it yesterday.",
+  "team": "legal",
+  "urgency": "routine"
+ },
+ {
+  "summary": "sent customer list to wrong external person",
+  "description": "Attached the spreadsheet to an email to the wrong Sam. Realised just now.",
+  "team": "legal",
+  "urgency": "urgent"
+ },
+ {
+  "summary": "can we trademark the new product name",
+  "description": "Thinking of 'Lumio'.",
+  "team": "legal",
+  "urgency": "routine"
+ },
+ {
+  "summary": "letter from a law firm threatening a claim",
+  "description": "Says we infringed their client's patent, 14 days to respond.",
+  "team": "legal",
+  "urgency": "urgent"
+ },
+ {
+  "summary": "conflict of interest, my brother runs a supplier",
+  "description": "Want to declare it before we go to tender.",
+  "team": "legal",
+  "urgency": "routine"
+ },
+ {
+  "summary": "customer based in a sanctioned country?",
+  "description": "Lead from a company in Iran asking for a quote, can we sell?",
+  "team": "legal",
+  "urgency": "routine"
+ },
+ {
+  "summary": "review MSA redlines from customer",
+  "description": "They changed liability cap and termination.",
+  "team": "legal",
+  "urgency": "routine"
+ },
+ {
+  "summary": "contrato con proveedor de limpieza",
+  "description": "Quiero que revisen la cláusula de renovación automática.",
+  "team": "legal",
+  "urgency": "routine"
+ },
+ {
+  "summary": "Auskunftsersuchen nach DSGVO",
+  "description": "Ein ehemaliger Kunde möchte wissen, welche Daten wir über ihn haben.",
+  "team": "legal",
+  "urgency": "routine"
+ },
+ {
+  "summary": "请帮忙审核合作协议",
+  "description": "供应商发来的合同,下周要签。",
+  "team": "legal",
+  "urgency": "routine"
+ },
+ {
+  "summary": "can we use this photo on our website",
+  "description": "Found it online, no licence info.",
+  "team": "legal",
+  "urgency": "routine"
+ },
+ {
+  "summary": "取引先とのNDAのひな形はありますか",
+  "description": "新しい案件で必要です。",
+  "team": "legal",
+  "urgency": "routine"
+ },
+ {
+  "summary": "received a gift from a supplier, ok to accept?",
+  "description": "Hamper worth roughly 400.",
+  "team": "legal",
+  "urgency": "routine"
+ },
+ {
+  "summary": "need DPA signed with new SaaS vendor",
+  "description": "They process employee data.",
+  "team": "legal",
+  "urgency": "routine"
+ },
+ {
+  "summary": "regulator called asking about our complaints process",
+  "description": "Left a number, want a call back by Monday.",
+  "team": "legal",
+  "urgency": "urgent"
+ },
+ {
+  "summary": "can we use this open source library in product",
+  "description": "Licence is GPL 3.",
+  "team": "legal",
+  "urgency": "routine"
+ },
+ {
+  "summary": "update website terms and conditions",
+  "description": "After we added subscriptions.",
+  "team": "legal",
+  "urgency": "routine"
+ },
+ {
+  "summary": "ex-employee says we owe them commission",
+  "description": "Sent a formal email, copying their lawyer.",
+  "team": "legal",
+  "urgency": "urgent"
+ },
+ {
+  "summary": "water pouring through ceiling near the server sockets, 2nd floor",
+  "description": "Sparking from one of the power strips under it.",
+  "team": "facilities",
+  "urgency": "emergency"
+ },
+ {
+  "summary": "strong gas smell in the kitchen",
+  "description": "Few of us left the area.",
+  "team": "facilities",
+  "urgency": "emergency"
+ },
+ {
+  "summary": "de la fumée sort de la prise dans la salle de réunion B",
+  "description": "Ça sent le brûlé, on a évacué la salle.",
+  "team": "facilities",
+  "urgency": "emergency"
+ },
+ {
+  "summary": "hay una persona atrapada en el ascensor",
+  "description": "Está parado entre el piso 3 y 4, se oye gritar.",
+  "team": "facilities",
+  "urgency": "emergency"
+ },
+ {
+  "summary": "aircon way too cold",
+  "description": "Open plan east side, everyone wearing coats.",
+  "team": "facilities",
+  "urgency": "routine"
+ },
+ {
+  "summary": "light flickering over my desk",
+  "description": "Been going a week.",
+  "team": "facilities",
+  "urgency": "routine"
+ },
+ {
+  "summary": "kitchen bins not emptied",
+  "description": "Third day in a row.",
+  "team": "facilities",
+  "urgency": "routine"
+ },
+ {
+  "summary": "mice in the pantry",
+  "description": "Found droppings near the biscuits.",
+  "team": "facilities",
+  "urgency": "routine"
+ },
+ {
+  "summary": "projector in room Elm won't connect",
+  "description": "Client workshop at 2pm today.",
+  "team": "facilities",
+  "urgency": "urgent"
+ },
+ {
+  "summary": "need to move desks to be near my team",
+  "description": "Currently on 2, team is on 4.",
+  "team": "facilities",
+  "urgency": "routine"
+ },
+ {
+  "summary": "locker key lost",
+  "description": "Locker 118.",
+  "team": "facilities",
+  "urgency": "routine"
+ },
+ {
+  "summary": "lost my badge",
+  "description": "Can't get through the turnstile.",
+  "team": "facilities",
+  "urgency": "urgent"
+ },
+ {
+  "summary": "parking space request",
+  "description": "Will start driving in January.",
+  "team": "facilities",
+  "urgency": "routine"
+ },
+ {
+  "summary": "parcel waiting at reception for me?",
+  "description": "Was told it arrived yesterday.",
+  "team": "facilities",
+  "urgency": "routine"
+ },
+ {
+  "summary": "loose handrail on the main staircase",
+  "description": "Wobbles badly, someone could fall.",
+  "team": "facilities",
+  "urgency": "urgent"
+ },
+ {
+  "summary": "空调不制冷",
+  "description": "三楼东区,今天特别热。",
+  "team": "facilities",
+  "urgency": "routine"
+ },
+ {
+  "summary": "Schlüssel für Lagerraum",
+  "description": "Brauche Zugang zum Lagerraum im Keller.",
+  "team": "facilities",
+  "urgency": "routine"
+ },
+ {
+  "summary": "heating not working, it's freezing",
+  "description": "Whole north corner, 14 degrees.",
+  "team": "facilities",
+  "urgency": "urgent"
+ },
+ {
+  "summary": "colleague fell down the stairs and is bleeding from head",
+  "description": "He is conscious but dizzy, please send first aider now.",
+  "team": "facilities",
+  "urgency": "emergency"
+ },
+ {
+  "summary": "wet floor by the entrance",
+  "description": "Not a spill, it's coming from the roof I think.",
+  "team": "facilities",
+  "urgency": "routine"
+ }
+]
