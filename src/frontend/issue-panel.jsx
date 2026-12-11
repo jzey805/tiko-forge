@@ -49,7 +49,10 @@ function App() {
   };
 
   useEffect(() => {
-    invoke('getTicket').then((res) => (res.ok ? setTicket(res.data) : setError(res.error)));
+    const load = () => invoke('getTicket').then((res) => (res.ok ? setTicket(res.data) : setError(res.error)));
+    load();
+    const id = setInterval(load, 20000); // pick up requester answers without a manual refresh
+    return () => clearInterval(id);
   }, []);
 
   if (ticket === undefined && !error) return <Spinner label="Loading Xiaolin" />;
@@ -82,7 +85,7 @@ function App() {
           <Text>{t.summaryEn || ticket.text}</Text>
           <Text>Team: {ticket.teamLabel} · {ticket.playbookLabel ? `SOP: ${ticket.playbookLabel}` : ticket.category} · Location: {t.location || 'not given'} · Language: {t.language}</Text>
           <Text>Why: {t.reason}</Text>
-          <Text>Confidence {Math.round((t.confidence || 0) * 100)}% · {t.source === 'llm' ? 'Forge LLM' : 'keyword rules'}</Text>
+          <Text>{t.source === 'llm' ? `Routed by Forge LLM · confidence ${Math.round((t.confidence || 0) * 100)}%` : 'Routed by Xiaolin rules (Forge LLM is off in Settings)'}</Text>
           <Text>Assignee: {ticket.technician?.displayName || 'not assigned — set one in Xiaolin settings'}</Text>
         </Stack>
       </Box>

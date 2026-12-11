@@ -26,6 +26,14 @@ modules:
       render: native
       title: Xiaolin
       icon: resource:static;xiaolin.svg
+  jira:issueContext:
+    - key: xiaolin-context
+      resource: context
+      resolver:
+        function: ui-resolver
+      render: native
+      title: Xiaolin
+      label: Xiaolin · who confirms it's done
   jiraServiceManagement:portalRequestDetail:
     - key: xiaolin-portal
       resource: portal
@@ -182,6 +190,8 @@ resources:
     path: src/frontend/portal.jsx
   - key: dashboard
     path: src/frontend/dashboard.jsx
+  - key: context
+    path: src/frontend/context.jsx
   - key: static
     path: static
 permissions:

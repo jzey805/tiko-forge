@@ -268,7 +268,7 @@ export async function actionReportRepair(payload) {
   } catch (e) {
     return `I couldn't file it: ${e.message}`;
   }
-  for (let i = 0; i < 12; i += 1) {
+  for (let i = 0; i < 6; i += 1) {
     const t = await store.getTicket(issueKey);
     if (t) return `Filed ${issueKey}. ${line(t)}. The requester will be asked to confirm before it closes.`;
     await new Promise((r) => setTimeout(r, 500));

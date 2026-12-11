@@ -61,6 +61,8 @@ function App() {
   const load = () => invoke('getTicket').then((res) => (res.ok ? setTicket(res.data) : setError(res.error)));
   useEffect(() => {
     load();
+    const id = setInterval(load, 20000); // pick up "done" from the teams without a manual refresh
+    return () => clearInterval(id);
   }, []);
 
   const answer = async (fixed) => {

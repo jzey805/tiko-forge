@@ -70,14 +70,12 @@ function Overview({ data, reload }) {
         </Text>
       </SectionMessage>
       <Inline space="space.200" shouldWrap>
-        <Stat label="Raised" value={m.reported} sub={`${m.emergencies} emergency`} />
+        <Stat label="Raised" value={m.reported} sub={m.emergencies ? `${m.emergencies} emergency` : null} />
         <Stat label="Open now" value={m.open} />
         <Stat label="Marked done by teams" value={m.technicianSaidFixed} />
         <Stat label="Confirmed by requesters" value={m.verifiedByResident} sub={m.verifiedRate != null ? `${m.verifiedRate}% of "done"` : null} strong />
-        <Stat label="Sent back by requesters" value={m.reopened} />
-        <Stat label="Waiting for requesters" value={m.waitingForResident} />
-        <Stat label="Closed, never confirmed" value={m.closedUnconfirmed} />
-        <Stat label="Done first time" value={m.firstTimeFixRate != null ? `${m.firstTimeFixRate}%` : '—'} sub={m.medianHoursToVerified != null ? `median ${m.medianHoursToVerified} h to confirmed` : null} />
+        <Stat label="Sent back by requesters" value={m.reopened} sub={m.firstTimeFixRate != null ? `${m.firstTimeFixRate}% done first time` : null} />
+        <Stat label="Closed, never confirmed" value={m.closedUnconfirmed} sub={m.waitingForResident ? `${m.waitingForResident} waiting now` : null} />
       </Inline>
       <Stack space="space.200">
         {stageData.length > 0 && (
