@@ -65,7 +65,7 @@ function Overview({ data, reload }) {
     <Stack space="space.300">
       <SectionMessage appearance={m.verifiedRate != null && m.verifiedRate < 80 ? 'warning' : 'information'} title="Done is not done until they say so">
         <Text>
-          Teams marked {m.technicianSaidFixed} requests done. Requesters confirmed {m.verifiedByResident}.
+          Teams marked {m.technicianSaidFixed} requests done, and requesters confirmed {m.doneThenConfirmed ?? m.verifiedByResident} of them.
           {m.reopened ? ` ${m.reopened} came back after a "done".` : ''}
           {m.agentClosed ? ` AI agents closed ${m.agentClosed}: requesters confirmed ${m.agentConfirmed}, sent back ${m.agentSentBack}.` : ''}
         </Text>
@@ -74,7 +74,7 @@ function Overview({ data, reload }) {
         <Stat label="Raised" value={m.reported} sub={m.emergencies ? `${m.emergencies} emergency` : null} />
         <Stat label="Open now" value={m.open} />
         <Stat label="Marked done by teams" value={m.technicianSaidFixed} />
-        <Stat label="Confirmed by requesters" value={m.verifiedByResident} sub={m.verifiedRate != null ? `${m.verifiedRate}% of "done"` : null} strong />
+        <Stat label="Confirmed by requesters" value={m.verifiedByResident} sub={m.verifiedRate != null ? `${m.doneThenConfirmed} of ${m.technicianSaidFixed} "done" (${m.verifiedRate}%)` : null} strong />
         <Stat label="Sent back by requesters" value={m.reopened} sub={m.firstTimeFixRate != null ? `${m.firstTimeFixRate}% done first time` : null} />
         <Stat label="Closed, never confirmed" value={m.closedUnconfirmed} sub={m.waitingForResident ? `${m.waitingForResident} waiting now` : null} />
         <Stat label="Closed by AI agents" value={m.agentClosed || 0} sub={m.agentClosed ? `${m.agentConfirmed} confirmed · ${m.agentSentBack} sent back` : 'none yet'} />

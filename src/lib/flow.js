@@ -469,6 +469,9 @@ export function metrics(tickets) {
   const repairs = tickets.filter((t) => t.stage !== 'not_repair');
   const techSaidFixed = repairs.filter((t) => t.history.some((h) => h.type === 'technician_fixed' || h.type === 'closed_in_jira') || (t.steps && t.steps.every((x) => x.status !== 'open')) || (t.steps && t.stage === 'verified'));
   const verified = repairs.filter((t) => t.stage === 'verified');
+  // A requester can confirm before the team presses Done (or close it themselves), so the rate is
+  // taken over the requests a team marked done, never over all confirmations: it can't pass 100%.
+  const doneThenConfirmed = techSaidFixed.filter((t) => t.stage === 'verified');
   const reopenedEver = repairs.filter((t) => t.attempts > 1);
   const firstTime = verified.filter((t) => t.attempts === 1);
   const unconfirmed = repairs.filter((t) => t.stage === 'closed_unconfirmed');
@@ -496,7 +499,8 @@ export function metrics(tickets) {
     verifiedByResident: verified.length,
     closedUnconfirmed: unconfirmed.length,
     reopened: reopenedEver.length,
-    verifiedRate: pct(verified.length, techSaidFixed.length),
+    doneThenConfirmed: doneThenConfirmed.length,
+    verifiedRate: pct(doneThenConfirmed.length, techSaidFixed.length),
     firstTimeFixRate: pct(firstTime.length, verified.length),
     medianHoursToVerified: times.length ? Math.round(times.sort((a, b) => a - b)[Math.floor(times.length / 2)] * 10) / 10 : null,
     emergencies: repairs.filter((t) => t.triage.urgency === 'emergency').length,

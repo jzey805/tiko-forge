@@ -285,6 +285,10 @@ test('AI agent close confirmed by the requester counts as confirmed; the request
   assert.equal(m.agentClosed, 1);
   assert.equal(m.agentConfirmed, 1);
   assert.equal(m.verifiedByResident, 2);
+  // the requester closing it themselves is a confirmation, not a "done": the rate stays within 100%
+  assert.equal(m.technicianSaidFixed, 1);
+  assert.equal(m.doneThenConfirmed, 1);
+  assert.equal(m.verifiedRate, 100);
   // already confirmed: a later close is ignored
   assert.deepEqual(await F.closedInJira(deps, 'XL-31', { actorId: 'bot-1', actorType: 'app' }), { ignored: 'stage verified' });
 });

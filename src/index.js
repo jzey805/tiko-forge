@@ -351,7 +351,7 @@ export async function actionListRepairs(payload) {
     .filter(pick)
     .filter((t) => !team || !teamKey || t.triage?.team === teamKey).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, 25);
   const m = F.metrics(all);
-  const head = `Confirmed by requesters: ${m.verifiedByResident} of ${m.technicianSaidFixed} requests marked done${m.verifiedRate != null ? ` (${m.verifiedRate}%)` : ''}. Reopened: ${m.reopened}. Waiting for requesters: ${m.waitingForResident}.`;
+  const head = `Confirmed by requesters: ${m.doneThenConfirmed} of ${m.technicianSaidFixed} requests marked done (${m.verifiedByResident} confirmed in all)${m.verifiedRate != null ? ` (${m.verifiedRate}%)` : ''}. Reopened: ${m.reopened}. Waiting for requesters: ${m.waitingForResident}.`;
   return rows.length ? `${head}\n${rows.length} ${filter} request(s):\n${rows.map(line).join('\n')}` : `${head}\nNo ${filter} requests.`;
 }
 
