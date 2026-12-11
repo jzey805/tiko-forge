@@ -301,3 +301,48 @@ test('a person closing an SOP request early: every open step waits for the reque
   assert.ok(log.some((l) => l[0] === 'internal' && l[2].includes('could not move it back')));
   assert.ok(log.some((l) => l[0] === 'labels' && l[2] === 'tiko-closed-early'));
 });
+
+import * as C from '../src/lib/contract.js';
+import { zipSync, strToU8 } from 'fflate';
+
+test('contract: reads .docx text, spots contract requests, builds the brief with the team checks', () => {
+  const xml = '<w:document><w:body><w:p><w:r><w:t>SERVICES AGREEMENT</w:t></w:r></w:p><w:p><w:r><w:t>Fees: AED 40,000 &amp; VAT</w:t></w:r></w:p></w:body></w:document>';
+  const docx = zipSync({ 'word/document.xml': strToU8(xml), '[Content_Types].xml': strToU8('<x/>') });
+  assert.equal(C.docxToText(docx), 'SERVICES AGREEMENT\nFees: AED 40,000 & VAT');
+  assert.ok(C.looksLikeContract('Please review this supplier agreement before Friday'));
+  assert.ok(C.looksLikeContract('请帮我看一下这份合同'));
+  assert.ok(C.looksLikeContract('مراجعة عقد التوريد'));
+  assert.ok(!C.looksLikeContract('My VPN is down'));
+  const b = C.checkBrief({ key: 'HELP-30', summary: 'Supplier contract', contract: 'x'.repeat(30000), source: 'attachment a.docx', checks: ['Parties named', 'Governing law'], languages: ['English', 'Chinese'] });
+  assert.ok(b.includes('1. Parties named\n2. Governing law'));
+  assert.ok(b.includes('English and Chinese'));
+  assert.ok(b.includes('cut at 24000'));
+  assert.ok(C.isReadableAttachment({ filename: 'NDA.DOCX' }) && !C.isReadableAttachment({ filename: 'scan.pdf' }));
+});
+
+test('contract: parses the agent result, saves it on the request, legal team reviews it', async () => {
+  const items = C.parseItems('1. ok | Parties named | "Gulf Trading LLC" and "Maple & Co."\n- warn | Amounts match | AED 40,000 in clause 3 but AED 45,000 in Schedule A\nmissing | Confidentiality | no clause\nnonsense line');
+  assert.deepEqual(items.map((i) => i.status), ['ok', 'warn', 'missing']);
+  assert.equal(items[1].check, 'Amounts match');
+  assert.deepEqual(C.tally(items), { ok: 1, warn: 1, missing: 1 });
+
+  const { deps, log } = fakeDeps({ issues: { 'XL-40': { summary: 'Please review the supplier agreement before Friday' } } });
+  await F.triageIssue(deps, 'XL-40');
+  await assert.rejects(() => F.saveContractCheck(deps, 'XL-40', { items: 'no results here' }), /No checks came back/);
+  const t = await F.saveContractCheck(deps, 'XL-40', { items: 'ok | Parties named | fine\nwarn | Amounts match | 40k vs 45k', sourceLanguage: 'Arabic', translations: { English: 'SUPPLY AGREEMENT…', Chinese: '供货合同……', Other: '' } });
+  assert.equal(t.contractCheck.items.length, 2);
+  assert.deepEqual(Object.keys(t.contractCheck.translations), ['English', 'Chinese']);
+  assert.ok(log.some((l) => l[0] === 'labels' && l[2] === 'tiko-contract-checked'));
+  assert.ok(log.some((l) => l[0] === 'internal' && l[2].includes('1 ok · 1 to look at · 0 missing') && l[2].includes('not legal advice')));
+  const r = await F.reviewContractCheck(deps, 'XL-40', { name: 'Noor (Legal)' }, true);
+  assert.equal(r.contractCheck.reviewed.by, 'Noor (Legal)');
+  assert.equal(r.stage, 'dispatched'); // reviewing the check does not close anything
+  const s = await F.contractSettings(deps);
+  assert.equal(s.checks, C.DEFAULT_CHECKS);
+});
+
+test('a contract to check goes to Legal even when it mentions a supplier', () => {
+  assert.equal(classifyByRules('Please check the Desert Palm supply contract before Friday\nThe supplier sent it in Arabic.').team, 'legal');
+  assert.equal(classifyByRules('مراجعة عقد التوريد').team, 'legal');
+  assert.equal(classifyByRules('Supplier says invoice INV-2207 is 30 days overdue').team, 'finance');
+});

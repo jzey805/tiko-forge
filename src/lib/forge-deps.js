@@ -1,4 +1,5 @@
 // Real implementations of the `deps` used by flow.js: Jira / JSM REST, Forge KVS, Forge LLM.
+import { docxToText, isReadableAttachment } from './contract.js';
 import api, { route } from '@forge/api';
 import { kvs, WhereConditions } from '@forge/kvs';
 import { chat, list } from '@forge/llm';
@@ -61,6 +62,21 @@ export function makeJira(asWho = 'app') {
         projectKey: f.project?.key || null,
         status: f.status?.name || null,
       };
+    },
+    // The contract's words: readable attachments (.docx, .txt) first, else the request description.
+    async getContractText(key) {
+      const data = await jsonOrThrow(await req(route`/rest/api/3/issue/${key}?fields=summary,description,attachment`), 'get issue');
+      const f = data.fields || {};
+      const files = (f.attachment || []).filter(isReadableAttachment);
+      for (const a of files) {
+        const res = await req(route`/rest/api/3/attachment/content/${a.id}`, { headers: { Accept: '*/*' } });
+        if (!res.ok) continue;
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        const text = a.filename.toLowerCase().endsWith('.docx') ? docxToText(bytes) : new TextDecoder().decode(bytes);
+        if (text.trim()) return { summary: f.summary || '', text: text.trim(), source: `attachment ${a.filename}` };
+      }
+      const other = (f.attachment || []).find((a) => !isReadableAttachment(a));
+      return { summary: f.summary || '', text: adfToText(f.description).trim(), source: 'request description', unreadable: other ? other.filename : null };
     },
     publicComment: (key, text) => comment(key, text, true),
     internalComment: (key, text) => comment(key, text, false),

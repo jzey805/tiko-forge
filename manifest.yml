@@ -69,10 +69,11 @@ modules:
         - Someone asks about one request: call get-repair.
         - A lead says a request must go back to the team (for example the requester phoned): call redispatch-repair with the reason.
         - The person who raised a request says whether it is really done: call confirm-repair. Only that person can confirm; if the action refuses, explain politely.
+        - Someone asks you to check a contract on a request (or to translate one): call get-contract with the request key. It returns the contract and the legal team's own checks. Go through every check, then translate the contract as it asks, then call save-contract-check. Then tell the person, in their language, how many checks are ok, which ones to look at and why, and that the translations are in the Tiko panel. Say plainly that this is a first pass, not legal advice: the legal team decides.
 
         Rules:
         - Marking a request "done" never closes it, whether a person or an AI agent marked it. Only the requester's confirmation does. Explain this if asked.
-        - Never give medical, safety or legal advice. If someone mentions fire, smoke, gas, flooding, injury or a security breach, tell them to contact emergency services or the security team now, then file the request.
+        - Never give medical or safety advice, and never present a contract check as legal advice. If someone mentions fire, smoke, gas, flooding, injury or a security breach, tell them to contact emergency services or the security team now, then file the request.
         - Reply in the language the person used. Keep replies short.
         - All demo data is synthetic; never invent people or request keys. Use only what the actions return.
       conversationStarters:
@@ -80,12 +81,15 @@ modules:
         - New starter joins Monday and has no laptop or badge yet
         - Which requests were marked done but not confirmed yet?
         - Which urgent requests are still open, by team?
+        - Check the contract on my latest legal request and translate it
       actions:
         - report-repair
         - list-repairs
         - get-repair
         - redispatch-repair
         - confirm-repair
+        - get-contract
+        - save-contract-check
   action:
     - key: report-repair
       name: Raise a request
@@ -168,6 +172,58 @@ modules:
           type: string
           required: false
           description: What the requester said, for example what is still missing.
+    - key: get-contract
+      name: Read a contract and the team's checks
+      function: act-get-contract
+      actionVerb: GET
+      description: Read the contract on a request (from a .docx or .txt attachment, or the request text) and the legal team's checks and translation languages from Tiko's settings.
+      inputs:
+        issueKey:
+          title: Request key
+          type: string
+          required: true
+          description: The Jira request key, for example HELP-24.
+    - key: save-contract-check
+      name: Save a contract check
+      function: act-save-contract
+      actionVerb: UPDATE
+      description: Save the result of checking a contract against the team's checks, and its translations, on the request. The legal team reviews it; it is not legal advice.
+      inputs:
+        issueKey:
+          title: Request key
+          type: string
+          required: true
+          description: The Jira request key.
+        items:
+          title: Check results
+          type: string
+          required: true
+          description: 'One line per check, in order: "ok | <check> | <short note quoting the contract>". Status is ok, warn or missing.'
+        sourceLanguage:
+          title: Contract language
+          type: string
+          required: false
+          description: The language the contract is written in.
+        translationEnglish:
+          title: English translation
+          type: string
+          required: false
+          description: The contract translated into English (leave out if it is already English).
+        translationChinese:
+          title: Chinese translation
+          type: string
+          required: false
+          description: The contract translated into Simplified Chinese (leave out if it is already Chinese).
+        translationOther:
+          title: Other translation
+          type: string
+          required: false
+          description: A translation into another language the team asked for.
+        otherLanguage:
+          title: Other language
+          type: string
+          required: false
+          description: Which language translationOther is in.
   rovo:mcp:
     - key: xiaolin-mcp
       name: Tiko requests
@@ -197,6 +253,10 @@ modules:
       handler: index.actionRedispatch
     - key: act-confirm
       handler: index.actionConfirmRepair
+    - key: act-get-contract
+      handler: index.actionGetContract
+    - key: act-save-contract
+      handler: index.actionSaveContractCheck
 resources:
   - key: issue-panel
     path: src/frontend/issue-panel.jsx

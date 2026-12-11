@@ -27,7 +27,8 @@ const RULES = [
   { team: 'it', category: 'Devices', words: ['laptop', 'computer', 'monitor', 'keyboard', 'mouse', 'headset', 'phone', 'printer', 'macbook', 'charger', '电脑', '显示器', '键盘', '鼠标', '打印机', '耳机', '笔记本'] },
   { team: 'finance', category: 'Expenses & reimbursements', words: ['expense', 'reimburse', 'receipt', 'per diem', 'mileage', 'corporate card', 'company card', '报销', '发票', '差旅'] },
   { team: 'finance', category: 'Purchasing & invoices', words: ['purchase order', 'invoice', 'supplier', 'vendor payment', 'quote', 'budget', '采购', '付款', '供应商', '预算', '报价'] },
-  { team: 'legal', category: 'Contracts & NDAs', words: ['contract', 'nda', 'agreement', 'terms', 'legal review', 'redline', 'sign off', '合同', '协议', '保密', '法务', '条款'] },
+  // A contract outweighs a supplier or an amount mentioned in it: "check the supplier contract" is Legal's.
+  { team: 'legal', category: 'Contracts & NDAs', words: ['contract', 'nda', 'agreement', 'terms', 'legal review', 'redline', 'sign off', '合同', '协议', '保密', '法务', '条款', 'عقد', 'اتفاقية'], strong: ['contract', 'agreement', 'nda', '合同', '协议', 'عقد', 'اتفاقية'] },
   { team: 'legal', category: 'Compliance & privacy', words: ['gdpr', 'privacy', 'compliance', 'data request', 'trademark', '合规', '隐私', '商标'] },
   { team: 'facilities', category: 'Building repairs', words: ['leak', 'drip', 'tap', 'toilet', 'light', 'bulb', 'socket', 'power', 'air con', 'aircon', 'air-con', 'too hot', 'too cold', 'heating', 'lift', 'elevator', 'door', 'window', 'blind', 'lock', '漏水', '水龙头', '厕所', '灯', '插座', '空调', '太热', '太冷', '电梯', '门', '窗'] },
   { team: 'facilities', category: 'Workplace services', words: ['desk', 'chair', 'parking', 'car park', 'cleaning', 'kitchen', 'coffee', 'locker', 'mail room', 'catering', 'bin', '工位', '椅子', '停车', '保洁', '茶水间', '咖啡', '快递', '垃圾'] },
@@ -83,7 +84,7 @@ export function classifyByRules(text = '') {
   const language = detectLanguage(text);
   let best = null;
   for (const r of RULES) {
-    const hits = countHits(lower, r.words);
+    const hits = countHits(lower, r.words) + (r.strong ? countHits(lower, r.strong) : 0);
     if (hits > 0 && (!best || hits > best.hits)) best = { ...r, hits };
   }
   const team = best ? best.team : 'general';

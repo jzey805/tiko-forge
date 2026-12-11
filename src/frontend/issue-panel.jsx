@@ -1,13 +1,74 @@
 // Assignee view inside the Jira issue: what Tiko understood, and two big buttons.
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, { Box, Stack, Inline, Text, Heading, Button, SectionMessage, Spinner, TextArea, Label, List, ListItem, Lozenge, DynamicTable, xcss } from '@forge/react';
-import { invoke } from '@forge/bridge';
+import { invoke, rovo } from '@forge/bridge';
 import { UrgencyLozenge, StageLozenge, EVENT_TEXT, when } from './shared.jsx';
 
 const card = xcss({ padding: 'space.150', borderRadius: 'border.radius.200', backgroundColor: 'color.background.neutral.subtle', borderWidth: 'border.width', borderStyle: 'solid', borderColor: 'color.border' });
 
 const STEP_APPEARANCE = { open: 'default', done: 'new', confirmed: 'success' };
 const STEP_TEXT = { open: 'to do', done: 'waiting for requester', confirmed: 'confirmed' };
+const CHECK_APPEARANCE = { ok: 'success', warn: 'moved', missing: 'removed' };
+const CHECK_TEXT = { ok: 'ok', warn: 'look at this', missing: 'missing' };
+
+// Tiko's first pass on a contract: the team's own checks, read by Rovo, decided by the legal team.
+function ContractCheck({ ticket, busy, call }) {
+  const [showLang, setShowLang] = useState(null);
+  const [rovoMsg, setRovoMsg] = useState(null);
+  const c = ticket.contractCheck;
+  const ask = async () => {
+    setRovoMsg(null);
+    try {
+      await rovo.open({ type: 'forge', agentKey: 'xiaolin-agent', agentName: 'Tiko', prompt: `Check the contract on ${ticket.key} and translate it` });
+    } catch (e) {
+      setRovoMsg(`Open Rovo and ask Tiko: "Check the contract on ${ticket.key} and translate it".`);
+    }
+  };
+  if (!c) {
+    return (
+      <Box xcss={card}>
+        <Stack space="space.100">
+          <Heading size="xsmall">Contract check</Heading>
+          <Text>Tiko's Rovo agent reads this contract against your team's checks (Tiko page → Settings) and translates it. It runs on your Rovo allowance; the legal team decides.</Text>
+          <Inline space="space.100"><Button appearance="primary" isDisabled={busy} onClick={ask}>Check with Tiko in Rovo</Button></Inline>
+          {rovoMsg && <Text>{rovoMsg}</Text>}
+        </Stack>
+      </Box>
+    );
+  }
+  const n = { ok: 0, warn: 0, missing: 0 };
+  for (const i of c.items) n[i.status] += 1;
+  const langs = Object.keys(c.translations || {});
+  return (
+    <Box xcss={card}>
+      <Stack space="space.100">
+        <Heading size="xsmall">{`Contract check · ${n.ok} ok · ${n.warn} to look at · ${n.missing} missing`}</Heading>
+        <Text>{`First pass by ${c.by}, ${when(c.at)}${c.sourceLanguage ? ` · written in ${c.sourceLanguage}` : ''}. Not legal advice.`}</Text>
+        <DynamicTable
+          head={{ cells: [{ key: 's', content: 'Result' }, { key: 'c', content: 'Check' }, { key: 'n', content: 'What the contract says' }] }}
+          rows={c.items.map((i, k) => ({ key: `c${k}`, cells: [{ key: 's', content: <Lozenge appearance={CHECK_APPEARANCE[i.status]}>{CHECK_TEXT[i.status]}</Lozenge> }, { key: 'c', content: i.check }, { key: 'n', content: i.note || '' }] }))}
+        />
+        {langs.length > 0 && (
+          <Inline space="space.100" shouldWrap>
+            {langs.map((l) => <Button key={l} appearance={showLang === l ? 'primary' : 'default'} onClick={() => setShowLang(showLang === l ? null : l)}>{`${l} translation`}</Button>)}
+          </Inline>
+        )}
+        {showLang && <Stack space="space.050">{c.translations[showLang].split('\n').filter((l) => l.trim()).map((l, k) => <Text key={k}>{l}</Text>)}</Stack>}
+        {c.reviewed ? (
+          <SectionMessage appearance={c.reviewed.agree ? 'success' : 'warning'} title={c.reviewed.agree ? 'Legal team agreed' : 'Legal team changed the check'}>
+            <Text>{`${c.reviewed.by}, ${when(c.reviewed.at)}${c.reviewed.note ? `: "${c.reviewed.note}"` : ''}`}</Text>
+          </SectionMessage>
+        ) : (
+          <Inline space="space.100">
+            <Button appearance="primary" isDisabled={busy} onClick={() => call('reviewContract', { agree: true })}>Check looks right</Button>
+            <Button isDisabled={busy} onClick={ask}>Check again</Button>
+          </Inline>
+        )}
+      </Stack>
+    </Box>
+  );
+}
+
 const TEAM_TEXT = { it: 'IT', hr: 'People / HR', finance: 'Finance', legal: 'Legal', facilities: 'Facilities', general: 'General' };
 
 function StepChecklist({ ticket, busy, onDone }) {
@@ -90,6 +151,7 @@ function App() {
         </Stack>
       </Box>
 
+      {(ticket.isContract || ticket.contractCheck) && <ContractCheck ticket={ticket} busy={busy} call={call} />}
       {ticket.steps && <StepChecklist ticket={ticket} busy={busy} onDone={(stepId) => call('markStepDone', { stepId })} />}
       {open && !helpOpen && (
         <Inline space="space.100">

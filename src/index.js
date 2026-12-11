@@ -6,6 +6,7 @@ import { TEAMS } from './lib/classify.js';
 import { kvs } from '@forge/kvs';
 import { SAMPLE_PACKS, ALL_SAMPLES } from './lib/samples.js';
 import { PLAYBOOKS } from './lib/playbooks.js';
+import * as C from './lib/contract.js';
 
 // ---------------- product event triggers ----------------
 
@@ -114,6 +115,8 @@ function publicTicket(t, viewerId) {
     playbookLabel: t.playbook ? PLAYBOOKS[t.playbook]?.label : null,
     steps: t.steps || null,
     reporterName: t.reporterName,
+    contractCheck: t.contractCheck || null,
+    isContract: t.triage?.team === 'legal' || C.looksLikeContract(t.text),
   };
 }
 
@@ -161,7 +164,7 @@ resolver.define('getSetup', wrap(async () => {
   const settings = { ...F.DEFAULT_SETTINGS, ...((await store.getSettings()) || {}) };
   const res = await api.asUser().requestJira(route`/rest/servicedeskapi/servicedesk?limit=50`, { headers: { Accept: 'application/json' } });
   const desks = res.ok ? ((await res.json()).values || []).map((d) => ({ id: d.id, projectKey: d.projectKey, name: d.projectName })) : [];
-  return { settings, desks, teams: Object.entries(TEAMS).map(([value, t]) => ({ value, label: t.label })), packs: Object.entries(SAMPLE_PACKS).map(([value, p]) => ({ value, label: p.label, count: p.requests.length })) };
+  return { settings, desks, teams: Object.entries(TEAMS).map(([value, t]) => ({ value, label: t.label })), packs: Object.entries(SAMPLE_PACKS).map(([value, p]) => ({ value, label: p.label, count: p.requests.length })), defaultChecks: C.DEFAULT_CHECKS, defaultLanguages: C.DEFAULT_LANGUAGES };
 }));
 
 resolver.define('saveSettings', wrap(async (req) => {
@@ -180,6 +183,8 @@ resolver.define('saveSettings', wrap(async (req) => {
     reminderHours: Math.max(0, Math.min(168, Number(p.reminderHours ?? current.reminderHours) || 0)),
     maxReminders: Math.max(0, Math.min(5, Number(p.maxReminders ?? current.maxReminders) || 0)),
     aiEnabled: p.aiEnabled ?? current.aiEnabled ?? false,
+    contractChecks: Array.isArray(p.contractChecks) ? p.contractChecks.map((c) => String(c).trim()).filter(Boolean).slice(0, 30) : current.contractChecks,
+    translateTo: Array.isArray(p.translateTo) ? p.translateTo.map((c) => String(c).trim()).filter(Boolean).slice(0, 4) : current.translateTo,
   };
   await store.saveSettings(next);
   return next;
@@ -284,6 +289,11 @@ resolver.define('removeSamples', wrap(async () => {
 
 resolver.define('runRemindersNow', wrap(async () => F.runReminders(deps('app'), { force: true })));
 
+resolver.define('reviewContract', wrap(async (req) => {
+  const name = await displayName(req.context.accountId);
+  return publicTicket(await F.reviewContractCheck(deps('app'), issueKeyFrom(req), { name }, req.payload?.agree !== false, req.payload?.note || ''), req.context.accountId);
+}));
+
 export const ui = resolver.getDefinitions();
 
 // ---------------- Rovo agent actions (also exposed as MCP tools) ----------------
@@ -374,5 +384,41 @@ export async function actionConfirmRepair(payload, context) {
     return fixed ? `Thanks — ${key} is confirmed fixed and closed.` : `Got it — ${key} is reopened and sent back out (visit ${t.attempts}).`;
   } catch (e) {
     return e.message;
+  }
+}
+
+// ---------------- contract checks (the AI work runs in Rovo, on the customer's Rovo allowance) ----------------
+
+export async function actionGetContract(payload) {
+  const key = String(input(payload, 'issueKey') || '').trim().toUpperCase();
+  if (!key) return 'Which request? Give me its key, for example HELP-24.';
+  const ticket = await store.getTicket(key);
+  if (!ticket) return `${key} is not tracked by Tiko.`;
+  let c;
+  try {
+    c = await deps('app').jira.getContractText(key);
+  } catch (e) {
+    return `I couldn't read ${key}: ${e.message}`;
+  }
+  if (!c.text || c.text.length < 40) {
+    return `I couldn't find the contract's words on ${key}.${c.unreadable ? ` "${c.unreadable}" is a file type I can't read yet: attach it as .docx or .txt, or paste the text into the request.` : ' Attach it as .docx or .txt, or paste the text into the request.'}`;
+  }
+  const { checks, languages } = await F.contractSettings(deps('app'));
+  return C.checkBrief({ key, summary: c.summary, contract: c.text, source: c.source, checks, languages });
+}
+
+export async function actionSaveContractCheck(payload) {
+  const key = String(input(payload, 'issueKey') || '').trim().toUpperCase();
+  const translations = {};
+  for (const [field, lang] of [['translationEnglish', 'English'], ['translationChinese', 'Chinese'], ['translationOther', String(input(payload, 'otherLanguage') || 'Other')]]) {
+    const v = input(payload, field);
+    if (v) translations[lang] = String(v);
+  }
+  try {
+    const t = await F.saveContractCheck(deps('app'), key, { items: input(payload, 'items'), sourceLanguage: String(input(payload, 'sourceLanguage') || ''), translations });
+    const n = C.tally(t.contractCheck.items);
+    return `Saved on ${key}: ${n.ok} ok, ${n.warn} to look at, ${n.missing} missing${Object.keys(t.contractCheck.translations).length ? `, with ${Object.keys(t.contractCheck.translations).join(' and ')} translations` : ''}. The legal team sees it in the Tiko panel and decides; the request still closes only when the requester confirms.`;
+  } catch (e) {
+    return `I couldn't save the check: ${e.message}`;
   }
 }

@@ -29,6 +29,8 @@ export const EVENT_TEXT = {
   step_done: 'Step done',
   step_confirmed: 'Requester confirmed step',
   step_reopened: 'Requester sent a step back',
+  contract_checked: 'Tiko (Rovo) checked the contract',
+  contract_reviewed: 'Legal team reviewed the contract check',
   closed_in_jira: 'Closed in Jira before the requester confirmed — Tiko asked them',
 };
 

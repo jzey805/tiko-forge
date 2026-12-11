@@ -1,7 +1,7 @@
 // Service desk lead view: "marked done" vs "confirmed done", every request, examples, and setup.
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
-  Box, Stack, Inline, Text, Heading, Button, SectionMessage, Spinner, Tabs, TabList, Tab, TabPanel, DynamicTable, Select, UserPicker, Textfield, Label, Toggle, DonutChart, BarChart, Link, EmptyState, xcss, useProductContext,
+  Box, Stack, Inline, Text, Heading, Button, SectionMessage, Spinner, Tabs, TabList, Tab, TabPanel, DynamicTable, Select, UserPicker, Textfield, TextArea, Label, Toggle, DonutChart, BarChart, Link, EmptyState, xcss, useProductContext,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { UrgencyLozenge, StageLozenge, when } from './shared.jsx';
@@ -139,6 +139,8 @@ function Settings({ onSaved }) {
         reminderHours: s.reminderHours,
         maxReminders: s.maxReminders,
         aiEnabled: s.aiEnabled === true,
+        contractChecks: (s.contractChecks?.length ? s.contractChecks : r.data.defaultChecks || []).join('\n'),
+        translateTo: (s.translateTo?.length ? s.translateTo : r.data.defaultLanguages || []).join(', '),
       });
     });
   }, []);
@@ -148,7 +150,7 @@ function Settings({ onSaved }) {
   const deskOptions = setup.desks.map((d) => ({ label: `${d.name} (${d.projectKey})`, value: d.projectKey }));
   const save = async () => {
     setBusy(true);
-    const r = await invoke('saveSettings', form);
+    const r = await invoke('saveSettings', { ...form, contractChecks: String(form.contractChecks || '').split('\n'), translateTo: String(form.translateTo || '').split(',') });
     setBusy(false);
     setMsg(r.ok ? { appearance: 'success', text: 'Saved.' } : { appearance: 'error', text: r.error });
     if (r.ok) onSaved();
@@ -207,9 +209,17 @@ function Settings({ onSaved }) {
           <Label labelFor="ai">Use Forge LLM for triage (off = keyword rules only)</Label>
         </Inline>
       </Stack>
+      <Stack space="space.100">
+        <Heading size="small">4. Contract checks</Heading>
+        <Text>The checks your legal team runs on every contract, one per line. Tiko's Rovo agent reads each contract against them and translates it; your team makes the call.</Text>
+        <Label labelFor="checks">Checks</Label>
+        <TextArea id="checks" value={form.contractChecks} onChange={(e) => setForm({ ...form, contractChecks: e.target.value })} />
+        <Label labelFor="langs">Translate contracts into (comma separated)</Label>
+        <Textfield id="langs" value={form.translateTo} onChange={(e) => setForm({ ...form, translateTo: e.target.value })} />
+      </Stack>
       <Button appearance="primary" isDisabled={busy} onClick={save}>Save settings</Button>
       <Stack space="space.100">
-        <Heading size="small">4. Load example requests</Heading>
+        <Heading size="small">5. Load example requests</Heading>
         <Text>See how each team uses Tiko. Each pack adds a few synthetic requests from a fictional company, Maple &amp; Co.</Text>
         <Inline space="space.100" shouldWrap>
           <Button appearance="primary" isDisabled={busy || !form.projectKey} onClick={() => samples([])}>All examples</Button>

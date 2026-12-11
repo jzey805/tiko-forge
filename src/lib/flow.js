@@ -4,6 +4,7 @@
 import { classify, interpretReply } from './classify.js';
 import * as M from './messages.js';
 import { PLAYBOOKS, matchPlaybook, buildSteps } from './playbooks.js';
+import * as C from './contract.js';
 
 export const STAGES = {
   dispatched: 'Dispatched',
@@ -31,6 +32,8 @@ export const DEFAULT_SETTINGS = {
   managerAccountId: null,
   reminderHours: 24,
   maxReminders: 2,
+  contractChecks: null, // null = the built-in checks in contract.js
+  translateTo: null, // null = English and Chinese
 };
 
 function event(deps, type, by, note) {
@@ -209,6 +212,39 @@ export async function closedInJira(deps, issueKey, { actorId, actorName, actorTy
   await safe(() => deps.jira.addLabels(issueKey, [kind === 'agent' ? 'tiko-agent-closed' : 'tiko-closed-early']));
   await safe(() => deps.jira.internalComment(issueKey, M.internalClosedEarly({ closerName: actorName, kind, movedBack })));
   await safe(() => deps.jira.publicComment(issueKey, M.askAfterClose({ key: issueKey, closerName: actorName, kind, language: ticket.triage.language })));
+  await deps.store.saveTicket(ticket);
+  return ticket;
+}
+
+// ---- contract checks ----
+export async function contractSettings(deps) {
+  const s = await settingsOf(deps);
+  return { checks: s.contractChecks?.length ? s.contractChecks : C.DEFAULT_CHECKS, languages: s.translateTo?.length ? s.translateTo : C.DEFAULT_LANGUAGES };
+}
+
+// Tiko's Rovo agent read the contract against the team's checks: keep the result on the request,
+// note it for the team, and leave the decision with the legal team and, at the end, the requester.
+export async function saveContractCheck(deps, issueKey, { items, sourceLanguage = '', translations = {}, by = 'Tiko (Rovo)' }) {
+  const ticket = requireTicket(await deps.store.getTicket(issueKey), issueKey);
+  const { checks, languages } = await contractSettings(deps);
+  const parsed = Array.isArray(items) ? items : C.parseItems(items, checks);
+  if (!parsed.length) throw new FlowError('No checks came back. Send one line per check: "ok | <check> | <note>".');
+  const tr = Object.fromEntries(Object.entries(translations).filter(([, v]) => v && String(v).trim()).map(([k, v]) => [k, String(v).trim()]));
+  ticket.contractCheck = { at: deps.now().toISOString(), by, items: parsed, sourceLanguage, translations: tr, checksUsed: checks.length, reviewed: null };
+  const t = C.tally(parsed);
+  ticket.history.push(event(deps, 'contract_checked', by, `${t.ok} ok · ${t.warn} to look at · ${t.missing} missing`));
+  await safe(() => deps.jira.addLabels(issueKey, ['tiko-contract-checked']));
+  await safe(() => deps.jira.internalComment(issueKey, C.internalReport({ items: parsed, sourceLanguage, languages: Object.keys(tr).length ? Object.keys(tr) : null })));
+  await deps.store.saveTicket(ticket);
+  return ticket;
+}
+
+// Someone on the legal team has read Tiko's first pass. It is their call, not the AI's.
+export async function reviewContractCheck(deps, issueKey, actor = {}, agree = true, note = '') {
+  const ticket = requireTicket(await deps.store.getTicket(issueKey), issueKey);
+  if (!ticket.contractCheck) throw new FlowError(`${issueKey} has no contract check yet.`);
+  ticket.contractCheck.reviewed = { by: actor.name || 'legal', at: deps.now().toISOString(), agree, note: note || null };
+  ticket.history.push(event(deps, 'contract_reviewed', actor.name || 'legal', agree ? 'agreed with the check' : `changed the check${note ? `: ${note}` : ''}`));
   await deps.store.saveTicket(ticket);
   return ticket;
 }
