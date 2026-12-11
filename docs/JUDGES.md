@@ -21,7 +21,7 @@ Jira → **Create space / project → Service management → General service man
 
 **You should see** (about 40–60 seconds to create, then a few seconds to route; click **Refresh** on the Requests tab):
 - **18 requests**: IT 3 · People / HR 4 · Finance 3 · Legal 3 · Facilities 5
-- **7 urgent, 1 emergency** (the burning smell), **3 SOPs** (New starter 5 steps, Leaver 5 steps, Team move 3 steps)
+- **7 urgent, 1 emergency** (the burning smell), **3 step playbooks** (New starter 5 steps, Leaver 5 steps, Team move 3 steps)
 - The two Chinese requests are routed to People / HR (annual leave) and Facilities (air conditioning), and their replies come back in Chinese.
 
 Want to check these numbers before installing? `npm install && npm run demo` runs the same routing and lifecycle logic in memory and prints this table.
@@ -34,13 +34,13 @@ Want to check these numbers before installing? `npm install && npm run demo` run
 5. Click **Done** again, then **Yes, it's sorted** in the portal. The request closes through the project's workflow. Facilities' multi-step case workflow works too.
 6. Or reply in words: on another request click **Done**, then comment in the portal "not yet, the money hasn't arrived" or "好了，谢谢".
 
-## 5. An SOP: new starter (3 min)
-1. Open **"New starter joins on Monday and has no laptop or badge yet"**. Tiko recognised the **New starter** procedure and split it into 5 steps: laptop and accounts (IT), badge and desk (Facilities), payroll (People).
+## 5. A playbook: new starter (3 min)
+1. Open **"New starter joins on Monday and has no laptop or badge yet"**. Tiko recognised the **New starter** playbook and split it into 5 steps: laptop and accounts (IT), badge and desk (Facilities), payroll (People).
 2. In the panel, press **Done** on each step. Each team only acts on its own step.
 3. In the portal, confirm each step with **✓ Yes, sorted**. Press **✗ Not yet** on *Building badge*. Only that step goes back to Facilities (attempt 2); the others stay confirmed.
 4. Mark the badge done again and confirm it. When all 5 steps are confirmed, the request closes.
 
-Also try: **"Jordan's last day is Friday"** (Leaver SOP) and **"Design team is moving desks to level 4 next week"** (Team move SOP).
+Also try: **"Jordan's last day is Friday"** (Leaver playbook) and **"Design team is moving desks to level 4 next week"** (Team move playbook).
 
 ## 6. Manager view and Rovo agent (2 min)
 - **Apps → Tiko → Overview** shows "Teams marked N requests done. Requesters confirmed M." It also shows requests sent back, requests waiting for requesters, requests closed without confirmation, the done-first-time rate, and requests by team. **Nudge requesters now** sends reminders; after the set number, an unanswered request closes as "Closed, never confirmed", counted apart.
@@ -71,7 +71,7 @@ After steps 4 and 5: **Marked done by teams 2 · Confirmed by requesters 2 · Se
 ## Known limits, stated plainly
 - Routing uses built-in keyword rules unless an admin turns on Forge LLM in Settings. Unusual wording can land in **General**; reassign it in Jira, or turn on Forge LLM.
 - Jira opens the **Tiko issue panel collapsed** each time, which we can't change. The right-hand **Tiko** card always shows the status, and the panel opens with one click.
-- SOP steps live inside the request as a checklist, not as Jira subtasks, so each team's work stays in one place for the requester.
+- Playbook steps live inside the request as a checklist, not as Jira subtasks, so each team's work stays in one place for the requester.
 - If the project's workflow needs extra required fields to close, Tiko marks the request confirmed but leaves the status for an agent to move.
 - Requests raised through the Rovo agent take 15–40 seconds, most of it Rovo itself.
 - Contract checks read **.docx** and **.txt** attachments, or the request text. PDFs and scans are not read yet: attach a .docx or paste the text. Very long contracts are cut at 24,000 characters.
@@ -85,7 +85,7 @@ After steps 4 and 5: **Marked done by teams 2 · Confirmed by requesters 2 · Se
 | read:jira-work, write:jira-work | Read requests; assign, label, comment and transition them; delete example requests on **Remove example requests** |
 | read:jira-user | Show assignee names |
 | read:servicedesk-request, write:servicedesk-request | Raise example and Rovo requests; post customer-visible and internal comments |
-| storage:app | Keep each request's routing, SOP steps and history in Forge storage |
+| storage:app | Keep each request's routing, playbook steps and history in Forge storage |
 
 Tiko creates **no projects, fields or workflows**. It adds labels (`tiko`, `tiko-<team>`, `tiko-<urgency>`, `tiko-sop-…`, `tiko-reopened`, `tiko-agent-closed`, `tiko-closed-early`, `tiko-contract-checked`) and comments signed "— Tiko". **Remove example requests** deletes only the example requests it created; **Clear tracked requests** makes it forget its records. Uninstalling removes its storage.
 

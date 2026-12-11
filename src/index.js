@@ -307,7 +307,7 @@ function line(t) {
   if (t.steps) {
     const c = t.steps.filter((x) => x.status === 'confirmed').length;
     const pending = t.steps.filter((x) => x.status !== 'confirmed').map((x) => `${x.title} (${x.status})`).join('; ');
-    return `${t.key} · SOP ${PLAYBOOKS[t.playbook]?.label || ''} · ${c}/${t.steps.length} steps confirmed · ${F.STAGES[t.stage]}${pending ? ` · still open: ${pending}` : ''} · "${(t.text || '').split('\n')[0].slice(0, 80)}"`;
+    return `${t.key} · Playbook ${PLAYBOOKS[t.playbook]?.label || ''} · ${c}/${t.steps.length} steps confirmed · ${F.STAGES[t.stage]}${pending ? ` · still open: ${pending}` : ''} · "${(t.text || '').split('\n')[0].slice(0, 80)}"`;
   }
   return `${t.key} · ${tr}${t.triage?.category ? ` / ${t.triage.category}` : ''} · ${t.triage?.urgency} · ${F.STAGES[t.stage]} · visit ${t.attempts}${t.technician?.displayName ? ` · ${t.technician.displayName}` : ''} · "${(t.text || '').split('\n')[0].slice(0, 80)}"`;
 }

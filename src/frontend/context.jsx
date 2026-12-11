@@ -44,7 +44,7 @@ function App() {
         <StageLozenge stage={ticket.stage} label={ticket.stageLabel} />
         <UrgencyLozenge urgency={t.urgency} />
       </Inline>
-      <Text>{ticket.steps ? `SOP: ${ticket.playbookLabel}` : `${ticket.teamLabel} · ${ticket.category}`}</Text>
+      <Text>{ticket.steps ? `Playbook: ${ticket.playbookLabel}` : `${ticket.teamLabel} · ${ticket.category}`}</Text>
       {ticket.steps && <Text>{`${confirmed} of ${ticket.steps.length} steps confirmed by the requester`}</Text>}
       {!ticket.steps && <Text>{`Assignee: ${ticket.technician?.displayName || 'unassigned'}${ticket.attempts > 1 ? ` · attempt ${ticket.attempts}` : ''}`}</Text>}
       {open && (

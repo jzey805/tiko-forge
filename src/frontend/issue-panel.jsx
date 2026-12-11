@@ -86,7 +86,7 @@ function StepChecklist({ ticket, busy, onDone }) {
   const confirmed = ticket.steps.filter((x) => x.status === 'confirmed').length;
   return (
     <Stack space="space.100">
-      <Heading size="xsmall">{`SOP: ${ticket.playbookLabel} · ${confirmed} of ${ticket.steps.length} confirmed by the requester`}</Heading>
+      <Heading size="xsmall">{`Playbook: ${ticket.playbookLabel} · ${confirmed} of ${ticket.steps.length} confirmed by the requester`}</Heading>
       <Text>Each team marks only its own step done. The requester confirms each step; the request closes when every step is confirmed.</Text>
       <DynamicTable head={head} rows={rows} />
     </Stack>
@@ -144,7 +144,7 @@ function App() {
         <Stack space="space.075">
           <Heading size="xsmall">What Tiko understood</Heading>
           <Text>{t.summaryEn || ticket.text}</Text>
-          <Text>Team: {ticket.teamLabel} · {ticket.playbookLabel ? `SOP: ${ticket.playbookLabel}` : ticket.category} · Location: {t.location || 'not given'} · Language: {t.language}</Text>
+          <Text>Team: {ticket.teamLabel} · {ticket.playbookLabel ? `Playbook: ${ticket.playbookLabel}` : ticket.category} · Location: {t.location || 'not given'} · Language: {t.language}</Text>
           <Text>Why: {t.reason}</Text>
           <Text>{t.source === 'llm' ? `Routed by Forge LLM · confidence ${Math.round((t.confidence || 0) * 100)}%` : 'Routed by Tiko rules (Forge LLM is off in Settings)'}</Text>
           <Text>Assignee: {ticket.technician?.displayName || 'not assigned — set one in Tiko settings'}</Text>

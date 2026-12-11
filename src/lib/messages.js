@@ -116,7 +116,7 @@ export function notedPlaybook({ key, label, zh, steps, language }) {
   if (l === 'zh') {
     return `收到，编号 ${key}。这是「${zh || label}」流程，我已经拆成 ${steps.length} 步派给各部门：\n${steps.map((s) => stepLine(s, 'zh')).join('\n')}\n每一步办好后我都会来问您。每一步您都确认了，才算完成。\n${SIGN.zh}`;
   }
-  return `Got it — ${key}. This is the "${label}" procedure, so I've split it into ${steps.length} steps:\n${steps.map((s) => stepLine(s, 'en')).join('\n')}\nI'll check with you as each step is done. It's only closed when you've confirmed every step.\n${SIGN.en}`;
+  return `Got it — ${key}. This is the "${label}" playbook, so I've split it into ${steps.length} steps:\n${steps.map((s) => stepLine(s, 'en')).join('\n')}\nI'll check with you as each step is done. It's only closed when you've confirmed every step.\n${SIGN.en}`;
 }
 
 export function askStep({ key, step, who, language }) {
@@ -137,5 +137,5 @@ export function useChecklist({ language }) {
 }
 
 export function internalPlaybook({ label, steps }) {
-  return `Tiko SOP · ${label} · ${steps.length} steps:\n${steps.map((s) => `- ${s.title} → ${teamLabel(s.team)}${s.assignee?.displayName ? ` (${s.assignee.displayName})` : ' (unassigned)'}`).join('\n')}`;
+  return `Tiko playbook · ${label} · ${steps.length} steps:\n${steps.map((s) => `- ${s.title} → ${teamLabel(s.team)}${s.assignee?.displayName ? ` (${s.assignee.displayName})` : ' (unassigned)'}`).join('\n')}`;
 }

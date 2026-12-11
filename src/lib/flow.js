@@ -112,7 +112,7 @@ export async function triageIssue(deps, issueKey, { force = false } = {}) {
     return ticket;
   }
 
-  // An SOP request: split into steps, one per team, each confirmed by the requester.
+  // A playbook request: split into steps, one per team, each confirmed by the requester.
   const playbook = matchPlaybook(text);
   if (playbook) {
     const pb = PLAYBOOKS[playbook];
@@ -123,7 +123,7 @@ export async function triageIssue(deps, issueKey, { force = false } = {}) {
     ticket.stage = 'dispatched';
     const owner = pickTechnician(settings, pb.owner);
     ticket.technician = owner;
-    ticket.history.push(event(deps, 'triaged', 'tiko', `SOP: ${pb.label} · ${ticket.steps.length} steps · ${triage.urgency}`));
+    ticket.history.push(event(deps, 'triaged', 'tiko', `Playbook: ${pb.label} · ${ticket.steps.length} steps · ${triage.urgency}`));
     if (owner?.accountId) await safe(() => deps.jira.assign(issue.key, owner.accountId));
     await safe(() => deps.jira.addLabels(issue.key, ['tiko', `tiko-sop-${playbook}`, `tiko-${triage.urgency}`]));
     await safe(() => deps.jira.internalComment(issue.key, M.internalPlaybook({ label: pb.label, steps: ticket.steps })));
@@ -158,7 +158,7 @@ export class FlowError extends Error {}
 
 export async function markFixed(deps, issueKey, actor = {}) {
   const ticket = requireTicket(await deps.store.getTicket(issueKey), issueKey);
-  if (ticket.steps) throw new FlowError(`${issueKey} is an SOP request: mark each step done instead.`);
+  if (ticket.steps) throw new FlowError(`${issueKey} is a playbook request: mark each step done instead.`);
   if (!OPEN_STAGES.includes(ticket.stage)) {
     throw new FlowError(`${issueKey} is "${STAGES[ticket.stage]}", so it can't be marked done now.`);
   }
@@ -375,7 +375,7 @@ export async function residentAnswer(deps, issueKey, { actorId, fixed, note = ''
 export async function handleComment(deps, issueKey, comment) {
   const text = (comment.text || '').trim();
   if (!text) return { ignored: 'empty' };
-  if (comment.authorType === 'app' || text.includes(M.SIGN.en) || text.includes(M.SIGN.zh) || text.startsWith('Tiko triage') || text.startsWith('Tiko SOP')) {
+  if (comment.authorType === 'app' || text.includes(M.SIGN.en) || text.includes(M.SIGN.zh) || text.startsWith('Tiko triage') || text.startsWith('Tiko SOP') || text.startsWith('Tiko playbook')) {
     return { ignored: 'own comment' };
   }
   const ticket = await deps.store.getTicket(issueKey);
