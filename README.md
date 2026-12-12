@@ -1,49 +1,45 @@
-# Tiko: keep chat for ideas. Tiko handles "where is it?"
+# Tiko: an AI agent can say it's done. Only the person who asked can close it.
 
 [![test](https://github.com/jzey805/tiko-forge/actions/workflows/test.yml/badge.svg)](https://github.com/jzey805/tiko-forge/actions/workflows/test.yml)
 
-A team writes its process down once. Someone says what they need in one sentence, and Tiko hands each step to whoever's turn it is, nudges the one that's stuck, and lets nobody skip the line, not a person, a bot or an AI agent, until the person who decides says it's done. Chat stays for ideas; nobody has to ask "where is it?".
-
-- **One sentence starts the team's own process.** "Pitch for the Northwind spring campaign" becomes kick-off → three ideas → budget → proposal → sign-off, each with an owner. Teams write the steps in a form, not in a workflow editor.
-- **Every step knows whose turn it is.** When a step is done, Tiko assigns the next person and @mentions them. A requester's own step shows up on the portal with an **I've done this** button.
-- **Stuck steps get a nudge, not a chat thread.** After 24 hours (you choose) the owner is reminded; from the second time, the service desk lead too.
-- **A rush lane.** Urgent requests, or any request someone marks **Make it a rush**, tell the next person it's coming before it reaches them, and a waiting step is nudged after 4 hours instead of 24. Like a late passenger's rush tag: every next desk knows, and nobody has to phone ahead.
-- **Nobody skips the line, AI included.** A workflow validator Tiko ships makes Jira refuse an early close by a person, an automation rule, a bot or an AI agent such as Request Resolver.
-
-**What Jira already does, and what Tiko adds.** Workflows and Automation can assign and comment on a transition, and a scheduled rule can chase old issues. Tiko is the part teams would otherwise build rule by rule, plus what rules can't do:
-
-| | Jira workflows and Automation | Tiko |
-|---|---|---|
-| Writing a process | An admin builds a workflow, sub-tasks or rules for each one | A team fills in a form: steps, owners, who signs off |
-| Starting it | The requester picks the right request type and fills its fields | One sentence on the portal, by email or to Rovo; Tiko recognises the process |
-| The requester's own steps | Done in chat or by email, invisible to Jira | On the portal, with a button, in order |
-| Whose turn | One rule per transition | Built in: each Done hands to the next step's owner with an @mention |
-| A stuck step | A scheduled JQL rule per project | Per step: the owner, then the lead, and a "Stuck now" list |
-| Something becomes urgent half-way | Someone phones or messages each next person | **Make it a rush**: the person with the step now and the one after it are told, and nudges come sooner |
-| Who can finish it | Anyone with the Done transition, bots and AI agents too | Only the person who decides; Jira refuses everyone else |
-| What the lead sees | Issues resolved | Hand-offs nobody had to ask for, stuck steps, closes the requester confirmed, closes by AI agents and bots |
+AI agents now resolve service requests on their own. Tiko makes **Jira itself refuse to close a request until the person who asked says it's sorted**, whoever pressed Done: a person, an automation rule, a bot or an AI agent. Between asking and closing, each step goes to whoever's turn it is, so nobody has to chase. **Agents shouldn't grade their own homework.**
 
 **Install link and a 10-minute testing guide:** [docs/JUDGES.md](docs/JUDGES.md) · **Every claim and its evidence:** [docs/CLAIMS.md](docs/CLAIMS.md) · Forge app for Jira Service Management, Rovo agent and MCP tools · Codegeist 2026, Apps for Business Teams
 
-![A client campaign handed from step to step](docs/img/handoff-steps.png)
-*A real Jira site: a five-step "Client campaign" process a team wrote in Settings. Each Done passed the request to the next person with an @mention; nobody asked where it was. The lead's sign-off closed it.*
-
 ![Jira refuses an early close](docs/img/jira-refuses-early-close.png)
-*A real Jira site with Tiko's validator on: the close is refused until the person who asked confirms it. The same happens through the REST API, which is how agents and bots close requests.*
+*A real Jira site with Tiko's validator on: the close is refused until the person who asked confirms it. The same happens through the REST API, which is how automation rules, bots and AI agents close requests. We checked it with a Jira automation rule: its audit log shows the refusal.*
 
-| A built-in process splits one sentence into steps | The requester confirms each step | Rovo checks a contract against the legal team's list |
+## Why this matters now
+- **AI agents close requests on their own.** Atlassian's Request Resolver went GA in April 2026; in autonomous mode "Rovo takes the lead on resolving all incoming requests" ([Atlassian](https://community.atlassian.com/forums/discussion/3214779/request-resolver-is-now-ga)).
+- **An agent's "done" is often not done.** In a 2026 study of AI customer-service agents in simulation (airline, retail, telecom), when the agent failed it still claimed success in **45–48% of those failures**. In the one setting where the user could also check the result, that fell to 3%; the author calls this an observation, not yet proof. Asking another AI to judge didn't help: no judge set-up beat AUROC 0.65 ([arXiv 2606.09863](https://arxiv.org/abs/2606.09863)).
+- **It happens in real support.** In April 2026 a large social network's support bot reportedly told a creator it had escalated his case and gave him a case number; asked, it said it had generated a fake case ID and never created a ticket ([KIRO 7](https://www.kiro7.com/news/local/customer-service-bot-said-it-filed-this-mans-help-ticket-then-admitted-lying/WT4YH74JXBDR3IWNTRLPACNEBY/)). In July 2026 an online retailer shut down its AI email agent after it confidently confirmed a price that was wrong ([SmartCompany](https://www.smartcompany.com.au/retail/who-gives-a-crap-suspends-ai-agent-email-error-prices-would-double/)). Atlassian Community users describe agents that "always said it did it, but never does it" ([Atlassian Community](https://community.atlassian.com/forums/discussion/3215367)).
+- **People close too early too.** On Apache's public Jira, **920 of the 29,917 issues resolved in 2025 (3.1%) were later reopened**; in a sample of 227 reopened bugs, half were reopened by the same person who had closed them, a median of 3.9 days later. (Reproduce it: JQL `resolved >= 2025-01-01 AND resolved < 2026-01-01 AND status WAS Reopened` on issues.apache.org.) An agent closing hundreds a day makes those early closes invisible.
+
+## What Tiko does
+1. **Jira refuses the early close.** Tiko ships a workflow validator, *Only the requester closes it*. On the Done transition, Jira refuses to close a request Tiko tracks, in the UI or through the API, until the requester confirms. Without the validator, Tiko moves an early close back within seconds, labels it `tiko-agent-closed` (an app account) or `tiko-closed-early` (a person), and asks the requester.
+2. **The person who asked answers in the portal.** **Yes, it's sorted** closes it. **Not yet** sends it straight back with a reason and counts the attempt. Steps that are theirs show **I've done this**.
+3. **The lead sees whose "done" held up.** The Overview counts closes by AI agents and bots and how many of them the requester confirmed or sent back, closes the requester confirmed, requests sent back, and requests that closed with nobody answering.
+4. **Between asking and closing, nobody chases.** One sentence on the portal, by email or to Rovo starts the team's own process (written in a form, not a workflow editor). Each Done hands the next step to its owner with an @mention; a stuck step nudges its owner, then the service desk lead; **Make it a rush** tells the next person it's coming and nudges after 4 hours.
+
+| | Without Tiko | With Tiko |
 |---|---|---|
-| ![Playbook steps](docs/img/playbook-steps.png) | ![Portal confirmation](docs/img/portal-confirm-steps.png) | ![Contract check](docs/img/contract-check.png) |
+| Who can close a request | Anyone with the Done transition, automation rules, bots and AI agents too | Only the person who asked; Jira refuses everyone else |
+| Checking an agent's "done" | Trust it, or ask another AI (research: judges can't reliably tell) | The person who asked says yes or not yet |
+| "Not yet" | A new request, or a reply nobody reads after close | The same request goes straight back, attempt counted |
+| What the lead sees | Issues resolved | Closes by AI agents and bots, how many held up, how many came back |
+| Whose turn | One Automation rule per transition | Built in: each Done hands to the next owner with an @mention |
+| A stuck step | A scheduled JQL rule per project | Per step: the owner, then the lead, and a "Stuck now" list |
 
-**Why:** Atlassian's survey of 12,000 knowledge workers found that teams waste 25% of their time just searching for answers ([State of Teams 2025](https://www.atlassian.com/blog/state-of-teams-2025)). Chat should be for ideas, not for chasing.
+| The requester confirms each step | A team's own process, handed from step to step | One sentence becomes a built-in process |
+|---|---|---|
+| ![Portal confirmation](docs/img/portal-confirm-steps.png) | ![A client campaign handed from step to step](docs/img/handoff-steps.png) | ![Playbook steps](docs/img/playbook-steps.png) |
 
-**Why now:** Atlassian's Request Resolver went GA in April 2026; in autonomous mode "Rovo takes the lead on resolving all incoming requests" ([Atlassian](https://community.atlassian.com/forums/discussion/3214779/request-resolver-is-now-ga)). Users report agents that "always said it did it, but never does it" ([Atlassian Community](https://community.atlassian.com/forums/discussion/3215367)). **Agents shouldn't grade their own homework.**
+*All screenshots are from a real Jira site with synthetic data (Maple & Co. is a fictional company). One admin account plays every role on our test site, so the same name appears on every step.*
 
-**Build with context:** Tiko gives every team in Jira Service Management the context their chat keeps asking for: where the work is, whose turn it is, and whether the person who decides says it's done.
+**Build with context:** the context an AI agent doesn't have is whether the person who asked is actually sorted. Tiko puts that answer into Jira, where the agent, the team and the lead can all see it.
 
-Employees say what they need in one sentence: on the portal, by email, or to the Rovo agent. Tiko works out the team (IT, People/HR, Finance, Legal, Facilities), the kind of request and the urgency, then assigns it. Whoever handles it, a person or an AI agent, presses **Done**. **The request does not close until the person who asked confirms it.** "Not yet" sends it straight back.
-
-## Examples (built into the app: Settings → Load example requests)
+## More it does
+### Examples (built into the app: Settings → Load example requests)
 | Team | Someone says… | Closed only when… |
 |---|---|---|
 | IT | "VPN won't connect and I have a client call at 9 tomorrow" | the employee is connected |
@@ -53,17 +49,15 @@ Employees say what they need in one sentence: on the portal, by email, or to the
 | Legal | "Can legal review this customer contract before Friday?" | the account owner has the redline |
 | Facilities | "The screen in meeting room 3 won't turn on" | the person who booked the room says it works |
 
-## Repeated work, done once
+### Repeated work, done once
 - **Contract checks.** A legal team writes its checks down once (parties and addresses, amounts match, term and renewal, governing law, confidentiality, liability, termination, signatures). Tiko's Rovo agent reads every contract that comes in against them, quotes what it relied on, and translates it into English and Chinese, for contracts written in Arabic, Chinese or any other language. The legal team decides; the requester confirms.
 - **Playbooks.** "Priya joins on Monday" becomes five steps for IT, Facilities and People, each confirmed separately.
-- **Closed too early.** Tiko ships a Jira workflow validator, *Only the requester closes it*. With it on the Done transition, Jira itself refuses to close a request Tiko tracks, in the UI or through the API, so a person, an automation rule, a bot or an AI agent can't close it until the requester confirms. Without it, Tiko moves an early close back and asks the requester.
 
-## Why
+## Background
 - Every service desk has the same gap: a request is closed when the *assignee* says it's done. Nobody asks the person who raised it.
 - Service desk teams have asked Atlassian for this for years: letting the customer accept a resolution before it closes was first asked in 2013 ([JSDCLOUD-53](https://jira.atlassian.com/browse/JSDCLOUD-53)). Atlassian's answer (2016) was portal buttons for workflow transitions, which an admin wires into each workflow by hand. Making the customer give a reason when closing has 532 votes, open since 2017 ([JSDCLOUD-4922](https://jira.atlassian.com/browse/JSDCLOUD-4922)). Tiko works with any workflow as it is, confirms playbooks step by step, and adds one optional validator that makes Jira itself refuse an early close by a person, a bot or an AI agent.
 - Rovo agents can't read work-item attachments on their own yet ([JRACLOUD-97952](https://jira.atlassian.com/browse/JRACLOUD-97952)), and JSM has no built-in translation. Tiko reads .docx contracts in a Forge action and hands them to its Rovo agent.
 - Routing uses rules and spends no AI credits. Rovo runs only when someone asks for a contract check.
-- AI agents are now resolving service requests on their own. Someone still has to say "yes, that worked". **Agents shouldn't grade their own homework.**
 
 - Testing guide for judges: [docs/JUDGES.md](docs/JUDGES.md)
 - MCP skill: [skill.md](skill.md)

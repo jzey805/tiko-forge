@@ -1,8 +1,8 @@
 # Tiko: testing guide for judges
 
-**The point:** a team writes its process down once. Someone says what they need in one sentence; Tiko hands each step to whoever's turn it is with an @mention, nudges a step that's stuck, and lets nobody skip the line, not a person, a rule, a bot or an AI agent, until the person who decides says it's done. Chat stays for ideas; nobody has to ask "where is it?".
+**The point:** an AI agent can say it's done; only the person who asked can close it. With Tiko's validator on, Jira itself refuses to close a request Tiko tracks, whoever presses Done (a person, an automation rule, a bot or an AI agent), until the requester answers **Yes, it's sorted** in the portal. **Not yet** sends it straight back. Between asking and closing, each step goes to whoever's turn it is, so nobody has to chase.
 
-**The 10-minute path:** 1 Install → 3 Set up (include 3.6, the validator) → **5b** a team's own process, handed from step to step, with a nudge → **6c** Jira refuses an early close. Skip section 2 if you already have a service project (it adds 2 minutes). Everything else is optional and adds about 15 minutes.
+**The 10-minute path:** 1 Install → 3 Set up (**include 3.6, the validator**) → **6c** Jira refuses an early close (1 min) → **4** the requester says "not yet", then "yes" (3 min) → **5b** steps 1–4, a team's own process handed from step to step (3 min). Skip section 2 if you already have a service project (it adds 2 minutes). Everything else is optional and adds about 15 minutes.
 
 **What it does:** employees say what they need in one sentence (the rules read English and Chinese best). Tiko works out the team (IT, People/HR, Finance, Legal, Facilities), the kind of request and the urgency, then assigns it. The assignee gets two buttons: **Done** and **Need help**. **The request does not close when the assignee taps Done.** Tiko asks the person who raised it first. "Yes" closes it. "Not yet" sends it straight back and counts the attempt.
 
