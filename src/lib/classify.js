@@ -31,7 +31,7 @@ const RULES = [
   { team: 'legal', category: 'Contracts & NDAs', words: ['contract', 'nda', 'agreement', 'terms', 'legal review', 'redline', 'sign off', '合同', '协议', '保密', '法务', '条款', 'عقد', 'اتفاقية', 'dpa', 'vereinbarung', 'vertrag', 'contrat', 'contrato', '契約', 'अनुबंध'], strong: ['contract', 'agreement', 'nda', '合同', '协议', 'عقد', 'اتفاقية', 'vereinbarung', 'vertrag', 'contrat', 'contrato', '契約'] },
   { team: 'legal', category: 'Compliance & privacy', words: ['gdpr', 'privacy', 'compliance', 'data request', 'trademark', '合规', '隐私', '商标', 'subject access', 'dsar', 'personal data', 'delete their data', 'delete all their data', 'data protection', ' sue ', ' sue.', 'suing', 'lawsuit', 'legal action', 'solicitor', 'lawyer', 'court', 'record client calls', 'record calls', 'logo', 'copyright', 'patent', 'export licence', 'export license', 'sanction', 'conflict of interest', 'declare it', 'gifts', 'hospitality', 'wrong person', 'rgpd', 'dsgvo', 'datenschutz', 'lgpd', 'données personnelles', '個人情報', 'البيانات'] },
   { team: 'facilities', category: 'Building repairs', words: ['leak', 'drip', 'tap', 'toilet', 'light', 'bulb', 'socket', 'power', 'air con', 'aircon', 'air-con', 'too hot', 'too cold', 'heating', 'lift', 'elevator', 'door', 'window', 'blind', 'lock', '漏水', '水龙头', '厕所', '灯', '插座', '空调', '太热', '太冷', '电梯', '门', '窗', 'ceiling', 'water', 'wet floor', 'smell', 'pest', ' mice', 'rats', 'cockroach', 'aire acondicionado', 'gotea', 'climatisation', 'fuite', 'heizung', 'klimaanlage', 'ar condicionado', 'vazamento', 'エアコン', '水漏れ', 'الباب', 'مكسور', 'تكييف', 'दरवाज़ा'] },
-  { team: 'facilities', category: 'Workplace services', words: ['desk', 'chair', 'parking', 'car park', 'cleaning', 'kitchen', 'coffee', 'locker', 'mail room', 'catering', 'bin', '工位', '椅子', '停车', '保洁', '茶水间', '咖啡', '快递', '垃圾'] },
+  { team: 'facilities', category: 'Workplace services', words: ['desk', 'chair', 'parking', 'car park', 'cleaning', 'kitchen', 'coffee', 'locker', 'mail room', 'catering', 'bin', 'cabinet', 'spare key', 'key to the', '工位', '椅子', '停车', '保洁', '茶水间', '咖啡', '快递', '垃圾'] },
 ];
 
 const EMERGENCY_WORDS = ['burning smell', 'flood', 'flooding', 'sparks', 'spark', 'electric shock', 'trapped', 'stuck in the lift', 'injured', 'injury', 'is hurt', 'are hurt', 'got hurt', 'bleeding', 'unconscious', 'collapsed', 'ambulance', 'broken wrist', 'broken arm', 'broken leg', 'pouring through', 'water pouring', 'pouring from',
@@ -80,8 +80,16 @@ function hasAny(lower, words) {
   return words.some((w) => lower.includes(w));
 }
 
+// Short Latin keywords ("nda", "vpn", "tap") only count as whole words (plural allowed):
+// otherwise "Monday" contains "nda" and a new starter is sent to Legal.
+const shortWord = (w) => /^[a-z0-9]{1,3}$/.test(w);
+function hit(lower, w) {
+  if (!shortWord(w)) return lower.includes(w);
+  return new RegExp(`(^|[^a-z0-9])${w}s?([^a-z0-9]|$)`).test(lower);
+}
+
 function countHits(lower, words) {
-  return words.reduce((n, w) => n + (lower.includes(w) ? 1 : 0), 0);
+  return words.reduce((n, w) => n + (hit(lower, w) ? 1 : 0), 0);
 }
 
 export function classifyByRules(text = '') {

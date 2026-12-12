@@ -28,6 +28,7 @@ function fakeDeps({ llm = null, issues = {} } = {}) {
     addLabels: async (key, labels) => log.push(['labels', key, labels.join(',')]),
     transitionTo: async (key, kind) => log.push(['transition', key, kind]),
     setCloseGate: async (key, allowed) => log.push(['gate', key, allowed]),
+    letRulesRun: async () => log.push(['wait-for-rules']),
     mentionNote: async (key, text, ids) => log.push(['mention', key, ids.join(','), text]),
   };
   const store = {
@@ -527,4 +528,23 @@ test('urgent requests are in the rush lane from the start; a closed request cann
   await F.markFixed(d2, 'XL-56', { name: 'Ana' });
   await F.requesterAnswer(d2, 'XL-56', { actorId: 'emp-1', fixed: true });
   await assert.rejects(() => F.setRush(d2, 'XL-56', {}), /nothing left to rush/);
+});
+
+test('short keywords are whole words: "Monday" is not an NDA, so a new starter goes to People', () => {
+  const r = classifyByRules('Noah joins on Monday as a data analyst. Please get everything ready.');
+  assert.equal(r.team, 'hr');
+  assert.match(r.reason, /onboarding/i);
+  assert.equal(classifyByRules('Can legal look at this NDA before Friday?').team, 'legal');
+  assert.equal(classifyByRules('Two NDAs need signing for the new supplier').team, 'legal');
+});
+
+test('after the thank-you, Tiko lets a "reopen on comment" rule run before it closes', async () => {
+  const { deps, log } = fakeDeps({ issues: { 'XL-40': { summary: "My payslip is missing last month's overtime" } } });
+  await F.triageIssue(deps, 'XL-40');
+  await F.markFixed(deps, 'XL-40', { name: 'Ana' });
+  await F.requesterAnswer(deps, 'XL-40', { actorId: 'emp-1', fixed: true });
+  const iThanks = log.findIndex((l) => l[0] === 'public' && /Thanks for confirming/.test(l[2]));
+  const iWait = log.findIndex((l, i) => i > iThanks && l[0] === 'wait-for-rules');
+  const iClose = log.findIndex((l, i) => i > iThanks && l[0] === 'transition' && l[2] === 'done');
+  assert.ok(iThanks >= 0 && iWait > iThanks && iClose > iWait, JSON.stringify(log.slice(iThanks)));
 });

@@ -31,12 +31,13 @@ The rules (`src/lib/classify.js`) run by default and spend no AI credits. To see
 | Set 1, first run (blind) | 63 / 100 | 32 | 5 | 2 / 4 |
 | Set 1 after we improved the rules on it (no longer blind) | 94 / 100 | 0 | 6 | 4 / 4 |
 | **Set 2, held out, first run** | **69 / 100** | **16** | **15** | **3 / 6** |
-| Set 2 now | 69 / 100 | 16 | 15 | 6 / 6 |
+| Set 2 now | 69 / 100 | 17 | 14 | 6 / 6 |
 
 What this means:
 - **On requests the rules have never seen, about 7 in 10 go straight to the right team.** About 1 in 6 goes to the desk, where a person routes it. About 1 in 7 goes to the wrong team, and that team can send it on.
 - **We did not tune the rules on set 2's team misses.** The team numbers for set 2 are the held-out result.
 - **Set 2's first run missed 3 of 6 emergencies**: smoke in French, a person trapped in a lift in Spanish, and a swollen laptop battery. We then added emergency words in other languages, and all 6 are caught now. That fix was made after seeing these 3, so "6 / 6" is not a held-out number.
+- **Short keywords now count only as whole words** (12 Dec 2026). "Monday" contains "nda", so new-starter requests that mentioned Monday were sent to Legal. On set 2 this fixed one request (a work visa, now People) and lost one that had been right only by that accident (a regulator who wants a call back "by Monday", now to the desk). Set 2 stays at 69; we did not tune on its misses. On set 1, "key to the supply cabinet" had matched Facilities only because "cabinet" contains "bin"; we added "cabinet" and "key to the" (set 1 is no longer blind).
 - **The rules read English and Chinese best.** Requests in other languages often go to the desk. Optional AI routing (Forge LLM, off by default because it is billed) is not measured here.
 - `test/routing.test.js` fails if a rule change drops either set below these numbers or misses an emergency.
 

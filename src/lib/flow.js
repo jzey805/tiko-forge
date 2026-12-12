@@ -65,6 +65,7 @@ function pickTechnician(settings, team) {
 // reopens a done request when a comment arrives, which would undo the requester's confirmation.
 async function thankAndClose(deps, ticket, language) {
   await safe(() => deps.jira.publicComment(ticket.key, M.thanksVerified({ key: ticket.key, language })));
+  await safe(() => deps.jira.letRulesRun?.());
   const r = await moveTo(deps, ticket.key, 'done');
   const closed = !(r && (r.skipped || r.error));
   ticket.jiraClosed = closed;
@@ -626,6 +627,7 @@ export async function runReminders(deps, { force = false } = {}) {
       t.history.push(event(deps, 'closed_unconfirmed', 'tiko'));
       // comment first: a 'reopen on comment' rule would undo the close otherwise
       await safe(() => deps.jira.publicComment(t.key, M.closedUnconfirmed({ key: t.key, language: t.triage.language })));
+      await safe(() => deps.jira.letRulesRun?.());
       await moveTo(deps, t.key, 'done');
       done.closed.push(t.key);
     }

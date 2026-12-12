@@ -95,6 +95,11 @@ export function makeJiraClient(requestJira, { sleep = (ms) => new Promise((r) =>
       const res = await req(route`/rest/api/3/issue/${key}/properties/tiko-close`, { method: 'PUT', body: JSON.stringify({ allowed, at: new Date().toISOString() }) });
       if (!res.ok) throw new Error(`close gate failed: ${res.status}`);
     },
+    // A service project's "reopen on comment" rule runs a moment after a comment lands. Give it time
+    // to run on the still-open request, so it doesn't reopen the request Tiko is about to close.
+    async letRulesRun() {
+      await sleep(4000);
+    },
     async addLabels(key, labels) {
       const update = { labels: labels.map((l) => ({ add: l })) };
       await jsonOrThrow(await req(route`/rest/api/3/issue/${key}`, { method: 'PUT', body: JSON.stringify({ update }) }), 'labels');
