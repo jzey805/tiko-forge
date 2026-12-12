@@ -5,7 +5,7 @@ import { deps, store, appAccountId, adfToText } from './lib/forge-deps.js';
 import { TEAMS } from './lib/classify.js';
 import { kvs } from '@forge/kvs';
 import { SAMPLE_PACKS, ALL_SAMPLES } from './lib/samples.js';
-import { PLAYBOOKS } from './lib/playbooks.js';
+import { PLAYBOOKS, TEMPLATES, normalizeProcess } from './lib/playbooks.js';
 import * as C from './lib/contract.js';
 
 // ---------------- product event triggers ----------------
@@ -92,12 +92,20 @@ function wrap(fn) {
   };
 }
 
+// Where a request is right now, in a few words: the step(s) whose turn it is and who has them.
+function nowWith(t) {
+  if (!t.steps) return t.technician?.displayName || null;
+  const open = t.steps.filter((x) => x.status === 'open');
+  if (!open.length) return t.stage === 'verified' ? 'Done' : t.signOff === 'lead' ? t.approver?.displayName || 'The lead' : t.reporterName || 'The person who asked';
+  return open.map((x) => `${x.owner === 'requester' ? t.reporterName || 'The person who asked' : x.assignee?.displayName || (TEAMS[x.team] || TEAMS.general).label}: ${x.title}`).join(' · ');
+}
+
 function publicTicket(t, viewerId) {
   if (!t) return null;
   return {
     key: t.key,
     stage: t.stage,
-    stageLabel: F.STAGES[t.stage],
+    stageLabel: t.stage === 'verified' && t.signOff === 'lead' ? 'Signed off' : F.STAGES[t.stage],
     triage: t.triage,
     teamLabel: (TEAMS[t.triage?.team] || TEAMS.general).label,
     category: t.triage?.category || '',
@@ -112,8 +120,13 @@ function publicTicket(t, viewerId) {
     text: t.text,
     viewerIsResident: !!viewerId && viewerId === t.reporterId,
     playbook: t.playbook || null,
-    playbookLabel: t.playbook ? PLAYBOOKS[t.playbook]?.label : null,
+    playbookLabel: t.playbook ? t.playbookLabel || PLAYBOOKS[t.playbook]?.label || 'Process' : null,
     steps: t.steps || null,
+    ordered: !!t.ordered,
+    signOff: t.signOff || 'requester',
+    approverName: t.approver?.displayName || null,
+    viewerIsApprover: !!viewerId && viewerId === t.approver?.accountId,
+    nowWith: nowWith(t),
     reporterName: t.reporterName,
     contractCheck: t.contractCheck || null,
     isContract: t.triage?.team === 'legal' || C.looksLikeContract(t.text),
@@ -131,7 +144,13 @@ resolver.define('markFixed', wrap(async (req) => {
 
 resolver.define('markStepDone', wrap(async (req) => {
   const name = await displayName(req.context.accountId);
-  return publicTicket(await F.markStepDone(deps('app'), issueKeyFrom(req), req.payload?.stepId, { name }), req.context.accountId);
+  return publicTicket(await F.markStepDone(deps('app'), issueKeyFrom(req), req.payload?.stepId, { name, accountId: req.context.accountId }), req.context.accountId);
+}));
+
+// The person who asked finishes a step that is theirs, from the portal.
+resolver.define('requesterStepDone', wrap(async (req) => {
+  const name = await displayName(req.context.accountId);
+  return publicTicket(await F.requesterStepDone(deps('app'), issueKeyFrom(req), req.payload?.stepId, { actorId: req.context.accountId, name }), req.context.accountId);
 }));
 
 resolver.define('confirmStep', wrap(async (req) => {
@@ -157,14 +176,42 @@ resolver.define('redispatch', wrap(async (req) => {
 resolver.define('getDashboard', wrap(async () => {
   const tickets = await store.listTickets();
   tickets.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-  return { metrics: F.metrics(tickets), tickets: tickets.slice(0, 200).map((t) => publicTicket(t)), settings: { ...F.DEFAULT_SETTINGS, ...((await store.getSettings()) || {}) } };
+  const settings = { ...F.DEFAULT_SETTINGS, ...((await store.getSettings()) || {}) };
+  return { metrics: F.metrics(tickets, { now: new Date(), stepHours: settings.stepHours }), tickets: tickets.slice(0, 200).map((t) => publicTicket(t)), settings };
 }));
 
 resolver.define('getSetup', wrap(async () => {
   const settings = { ...F.DEFAULT_SETTINGS, ...((await store.getSettings()) || {}) };
   const res = await api.asUser().requestJira(route`/rest/servicedeskapi/servicedesk?limit=50`, { headers: { Accept: 'application/json' } });
   const desks = res.ok ? ((await res.json()).values || []).map((d) => ({ id: d.id, projectKey: d.projectKey, name: d.projectName })) : [];
-  return { settings, desks, teams: Object.entries(TEAMS).map(([value, t]) => ({ value, label: t.label })), packs: Object.entries(SAMPLE_PACKS).map(([value, p]) => ({ value, label: p.label, count: p.requests.length })), defaultChecks: C.DEFAULT_CHECKS, defaultLanguages: C.DEFAULT_LANGUAGES };
+  return { settings, desks, teams: Object.entries(TEAMS).map(([value, t]) => ({ value, label: t.label })), packs: Object.entries(SAMPLE_PACKS).map(([value, p]) => ({ value, label: p.label, count: p.requests.length })), defaultChecks: C.DEFAULT_CHECKS, defaultLanguages: C.DEFAULT_LANGUAGES, templates: Object.entries(TEMPLATES).map(([value, p]) => ({ value, ...p })), builtIn: Object.values(PLAYBOOKS).map((p) => ({ label: p.label, steps: p.steps.length, match: p.match.slice(0, 4) })) };
+}));
+
+// A team writes down its own process once (Settings). Same name replaces the old one.
+resolver.define('saveProcess', wrap(async (req) => {
+  const p = req.payload || {};
+  const current = { ...F.DEFAULT_SETTINGS, ...((await store.getSettings()) || {}) };
+  const ids = [p.lead?.accountId || p.leadId, ...(p.steps || []).map((x) => x.person?.accountId || x.personId)].filter(Boolean);
+  const people = {};
+  for (const id of new Set(ids)) people[id] = (await displayName(id)) || 'Someone';
+  let proc;
+  try {
+    proc = normalizeProcess(p, { teams: Object.keys(TEAMS), people, key: p.key || null });
+  } catch (e) {
+    throw new F.FlowError(e.message);
+  }
+  const list = (current.playbooks || []).filter((x) => x.key !== proc.key);
+  if (list.length >= 20) throw new F.FlowError('Up to 20 processes. Remove one first.');
+  const next = { ...current, playbooks: [...list, proc] };
+  await store.saveSettings(next);
+  return next.playbooks;
+}));
+
+resolver.define('deleteProcess', wrap(async (req) => {
+  const current = { ...F.DEFAULT_SETTINGS, ...((await store.getSettings()) || {}) };
+  const next = { ...current, playbooks: (current.playbooks || []).filter((x) => x.key !== req.payload?.key) };
+  await store.saveSettings(next);
+  return next.playbooks;
 }));
 
 resolver.define('saveSettings', wrap(async (req) => {
@@ -182,6 +229,7 @@ resolver.define('saveSettings', wrap(async (req) => {
     managerAccountId: p.managerAccountId ?? current.managerAccountId,
     reminderHours: Math.max(0, Math.min(168, Number(p.reminderHours ?? current.reminderHours) || 0)),
     maxReminders: Math.max(0, Math.min(5, Number(p.maxReminders ?? current.maxReminders) || 0)),
+    stepHours: Math.max(1, Math.min(336, Number(p.stepHours ?? current.stepHours) || 24)),
     aiEnabled: p.aiEnabled ?? current.aiEnabled ?? false,
     contractChecks: Array.isArray(p.contractChecks) ? p.contractChecks.map((c) => String(c).trim()).filter(Boolean).slice(0, 30) : current.contractChecks,
     translateTo: Array.isArray(p.translateTo) ? p.translateTo.map((c) => String(c).trim()).filter(Boolean).slice(0, 4) : current.translateTo,
@@ -307,7 +355,7 @@ function line(t) {
   if (t.steps) {
     const c = t.steps.filter((x) => x.status === 'confirmed').length;
     const pending = t.steps.filter((x) => x.status !== 'confirmed').map((x) => `${x.title} (${x.status})`).join('; ');
-    return `${t.key} · Playbook ${PLAYBOOKS[t.playbook]?.label || ''} · ${c}/${t.steps.length} steps confirmed · ${F.STAGES[t.stage]}${pending ? ` · still open: ${pending}` : ''} · "${(t.text || '').split('\n')[0].slice(0, 80)}"`;
+    return `${t.key} · Process ${t.playbookLabel || PLAYBOOKS[t.playbook]?.label || ''} · ${c}/${t.steps.length} steps ${t.signOff === 'lead' ? 'done' : 'confirmed'} · ${F.STAGES[t.stage]} · now with ${nowWith(t)}${pending ? ` · still to do: ${pending}` : ''} · "${(t.text || '').split('\n')[0].slice(0, 80)}"`;
   }
   return `${t.key} · ${tr}${t.triage?.category ? ` / ${t.triage.category}` : ''} · ${t.triage?.urgency} · ${F.STAGES[t.stage]} · visit ${t.attempts}${t.technician?.displayName ? ` · ${t.technician.displayName}` : ''} · "${(t.text || '').split('\n')[0].slice(0, 80)}"`;
 }

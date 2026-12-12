@@ -83,7 +83,9 @@ function fakeJira({ flow = IT_FLOW, validator = true, jsmComments = true, reopen
     }
     if ((m = path.match(/^\/rest\/api\/3\/issue\/([^/?]+)\/comment$/))) {
       const internal = (body.properties || []).some((p) => p.key === 'sd.public.comment' && p.value.internal);
-      issue(m[1]).comments.push({ text: adfToText(body.body).trim(), public: !internal, via: 'jira' });
+      const mentions = [];
+      (function walk(n) { if (!n) return; if (n.type === 'mention') mentions.push(n.attrs.id); (n.content || []).forEach(walk); })(body.body);
+      issue(m[1]).comments.push({ text: adfToText(body.body).trim(), public: !internal, via: 'jira', ...(mentions.length ? { mentions } : {}) });
       return res(201, {});
     }
     if ((m = path.match(/^\/rest\/api\/3\/issue\/([^/?]+)\/assignee$/))) {
@@ -259,5 +261,15 @@ test('end to end, no validator: a bot closes a request in a workflow with no wai
   assert.match(notes.filter((c) => !c.public).at(-1).text, /moved it back out of Done/);
   assert.match(notes.at(-1).text, /Automation for Jira \(an app account/);
   assert.equal(F.metrics([t]).agentClosed, 1);
+});
+
+test('adapter: a hand-off note @mentions the person, stays internal, and keeps the text', async () => {
+  const fake = fakeJira({ flow: {}, validator: false });
+  const jira = makeJiraClient(fake.requestJira, noSleep);
+  await jira.mentionNote('HELP-40', 'Your turn: "Budget agreed".\nPress Done when it is finished.', ['fin-1']);
+  const c = fake.issue('HELP-40').comments[0];
+  assert.equal(c.public, false);
+  assert.deepEqual(c.mentions, ['fin-1']);
+  assert.match(c.text, /Your turn: "Budget agreed"/);
 });
 

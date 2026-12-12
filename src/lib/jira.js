@@ -78,6 +78,15 @@ export function makeJiraClient(requestJira, { sleep = (ms) => new Promise((r) =>
     },
     publicComment: (key, text) => comment(key, text, true),
     internalComment: (key, text) => comment(key, text, false),
+    // Internal note that starts with @mentions, so Jira notifies those people (agents only; customers can't see it).
+    async mentionNote(key, text, accountIds) {
+      const doc = textToAdf(text);
+      const first = doc.content[0] || { type: 'paragraph', content: [] };
+      first.content = [...accountIds.flatMap((id) => [{ type: 'mention', attrs: { id } }, { type: 'text', text: ' ' }]), ...first.content];
+      doc.content[0] = first;
+      const body = { body: doc, properties: [{ key: 'sd.public.comment', value: { internal: true } }] };
+      await jsonOrThrow(await req(route`/rest/api/3/issue/${key}/comment`, { method: 'POST', body: JSON.stringify(body) }), 'mention note');
+    },
     async assign(key, accountId) {
       await jsonOrThrow(await req(route`/rest/api/3/issue/${key}/assignee`, { method: 'PUT', body: JSON.stringify({ accountId }) }), 'assign');
     },

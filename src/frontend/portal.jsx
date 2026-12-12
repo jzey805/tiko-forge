@@ -20,17 +20,29 @@ function steps(ticket) {
 const row = xcss({ padding: 'space.100', borderRadius: 'border.radius.100', backgroundColor: 'color.background.neutral.subtle' });
 const TEAM_TEXT = { it: 'IT', hr: 'People / HR', finance: 'Finance', legal: 'Legal', facilities: 'Facilities', general: 'General' };
 
-function StepRow({ st, canAnswer, busy, onAnswer }) {
+function StepRow({ st, lead, canAnswer, busy, onAnswer, onMine }) {
   const [saying, setSaying] = useState(false);
   const [note, setNote] = useState('');
-  const badge = st.status === 'confirmed' ? <Lozenge appearance="success">confirmed</Lozenge> : st.status === 'done' ? <Lozenge appearance="new">they say done</Lozenge> : <Lozenge>in progress</Lozenge>;
+  const mine = st.owner === 'requester';
+  const badge =
+    st.status === 'confirmed' ? <Lozenge appearance="success">{lead ? 'done' : 'confirmed'}</Lozenge>
+    : st.status === 'done' ? <Lozenge appearance="new">they say done</Lozenge>
+    : st.status === 'waiting' ? <Lozenge>not yet</Lozenge>
+    : mine ? <Lozenge appearance="moved">your turn</Lozenge>
+    : <Lozenge appearance="inprogress">in progress</Lozenge>;
+  const who = mine ? 'you' : st.signoff ? '' : st.assignee?.displayName?.split(' ')[0] || TEAM_TEXT[st.team] || st.team;
   return (
     <Box xcss={row}>
       <Stack space="space.075">
         <Inline space="space.100" alignBlock="center" spread="space-between">
-          <Text>{`${st.title} · ${TEAM_TEXT[st.team] || st.team}`}</Text>
+          <Text>{who ? `${st.title} · ${who}` : st.title}</Text>
           {badge}
         </Inline>
+        {mine && st.status === 'open' && canAnswer && (
+          <Inline space="space.100">
+            <Button appearance="primary" isDisabled={busy} onClick={() => onMine(st.id)}>I've done this</Button>
+          </Inline>
+        )}
         {st.status === 'done' && canAnswer && !saying && (
           <Inline space="space.100">
             <Button appearance="primary" isDisabled={busy} onClick={() => onAnswer(st.id, true, '')}>✓ Yes, sorted</Button>
@@ -80,25 +92,32 @@ function App() {
   if (ticket.stage === 'not_repair') return <Text>This was passed to the service desk.</Text>;
 
   if (ticket.steps) {
+    const lead = ticket.signOff === 'lead';
     const confirmed = ticket.steps.filter((x) => x.status === 'confirmed').length;
-    const onAnswer = async (stepId, ok, note) => {
+    const call = async (name, payload) => {
       setBusy(true);
       setError(null);
-      const res = await invoke('confirmStep', { stepId, ok, note });
+      const res = await invoke(name, payload);
       setBusy(false);
       if (res.ok) setTicket(res.data);
       else setError(res.error);
     };
+    const onAnswer = (stepId, ok, note) => call('confirmStep', { stepId, ok, note });
+    const onMine = (stepId) => call('requesterStepDone', { stepId });
     return (
       <Stack space="space.150">
         {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
-        <Heading size="medium">{`${ticket.playbookLabel}: ${confirmed} of ${ticket.steps.length} confirmed`}</Heading>
-        <Text>Each team says when its step is done. You confirm each one. It is only finished when you have confirmed every step.</Text>
+        <Heading size="medium">{`${ticket.playbookLabel}: ${confirmed} of ${ticket.steps.length} ${lead ? 'done' : 'confirmed'}`}</Heading>
+        {ticket.stage !== 'verified' && <Text>{`Now with: ${ticket.nowWith || '—'}`}</Text>}
+        <Text>
+          {ticket.ordered ? 'Each step is passed to the next person as soon as the one before is done, so you never have to ask where it is. ' : 'Each team says when its step is done. '}
+          {lead ? `${ticket.approverName || 'The lead'} signs it off at the end.` : 'You confirm each one. It is only finished when you have confirmed every step.'}
+        </Text>
         {ticket.closedEarly?.kind === 'agent' && ticket.stage !== 'verified' && <SectionMessage appearance="warning" title="An AI agent marked this resolved"><Text>{`${ticket.closedEarly.by || 'An automation'} closed it. Tiko reopened it so you can check each step first.`}</Text></SectionMessage>}
         {ticket.steps.map((st) => (
-          <StepRow key={st.id} st={st} canAnswer={ticket.viewerIsResident} busy={busy} onAnswer={onAnswer} />
+          <StepRow key={st.id} st={st} lead={lead} canAnswer={ticket.viewerIsResident} busy={busy} onAnswer={onAnswer} onMine={onMine} />
         ))}
-        {ticket.stage === 'verified' && <SectionMessage appearance="success" title="All done"><Text>You confirmed every step. Thank you.</Text></SectionMessage>}
+        {ticket.stage === 'verified' && <SectionMessage appearance="success" title="All done"><Text>{lead ? `${ticket.approverName || 'The lead'} signed it off. Thank you.` : 'You confirmed every step. Thank you.'}</Text></SectionMessage>}
       </Stack>
     );
   }

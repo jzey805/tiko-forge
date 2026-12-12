@@ -6,8 +6,8 @@ import { UrgencyLozenge, StageLozenge, EVENT_TEXT, when } from './shared.jsx';
 
 const card = xcss({ padding: 'space.150', borderRadius: 'border.radius.200', backgroundColor: 'color.background.neutral.subtle', borderWidth: 'border.width', borderStyle: 'solid', borderColor: 'color.border' });
 
-const STEP_APPEARANCE = { open: 'default', done: 'new', confirmed: 'success' };
-const STEP_TEXT = { open: 'to do', done: 'waiting for requester', confirmed: 'confirmed' };
+const STEP_APPEARANCE = { waiting: 'default', open: 'inprogress', done: 'new', confirmed: 'success' };
+const STEP_TEXT = { waiting: 'not its turn yet', open: 'their turn', done: 'waiting for requester', confirmed: 'confirmed' };
 const CHECK_APPEARANCE = { ok: 'success', warn: 'moved', missing: 'removed' };
 const CHECK_TEXT = { ok: 'ok', warn: 'look at this', missing: 'missing' };
 
@@ -72,22 +72,26 @@ function ContractCheck({ ticket, busy, call }) {
 const TEAM_TEXT = { it: 'IT', hr: 'People / HR', finance: 'Finance', legal: 'Legal', facilities: 'Facilities', general: 'General' };
 
 function StepChecklist({ ticket, busy, onDone }) {
-  const head = { cells: ['Step', 'Team', 'Who', 'Status', ''].map((c) => ({ key: c || 'act', content: c })) };
+  const lead = ticket.signOff === 'lead';
+  const head = { cells: ['Step', 'Who', 'Status', ''].map((c) => ({ key: c || 'act', content: c })) };
   const rows = ticket.steps.map((st) => ({
     key: st.id,
     cells: [
       { key: 't', content: st.title },
-      { key: 'team', content: TEAM_TEXT[st.team] || st.team },
-      { key: 'who', content: st.assignee?.displayName || 'unassigned' },
-      { key: 's', content: <Lozenge appearance={STEP_APPEARANCE[st.status]}>{`${STEP_TEXT[st.status]}${st.attempts > 1 ? ` · attempt ${st.attempts}` : ''}`}</Lozenge> },
-      { key: 'a', content: st.status === 'open' ? <Button appearance="primary" isDisabled={busy} onClick={() => onDone(st.id)}>Done</Button> : '' },
+      { key: 'who', content: st.owner === 'requester' ? `${ticket.reporterName || 'The person who asked'} (asked)` : `${st.assignee?.displayName || 'unassigned'}${st.signoff ? '' : ` · ${TEAM_TEXT[st.team] || st.team}`}` },
+      { key: 's', content: <Lozenge appearance={STEP_APPEARANCE[st.status]}>{`${st.status === 'confirmed' && lead ? 'done' : STEP_TEXT[st.status]}${st.attempts > 1 ? ` · attempt ${st.attempts}` : ''}${st.nudges ? ` · nudged ${st.nudges}×` : ''}`}</Lozenge> },
+      { key: 'a', content: st.status === 'open' ? <Button appearance="primary" isDisabled={busy} onClick={() => onDone(st.id)}>{st.signoff ? 'Sign off' : 'Done'}</Button> : '' },
     ],
   }));
-  const confirmed = ticket.steps.filter((x) => x.status === 'confirmed').length;
+  const finished = ticket.steps.filter((x) => x.status === 'confirmed').length;
   return (
     <Stack space="space.100">
-      <Heading size="xsmall">{`Playbook: ${ticket.playbookLabel} · ${confirmed} of ${ticket.steps.length} confirmed by the requester`}</Heading>
-      <Text>Each team marks only its own step done. The requester confirms each step; the request closes when every step is confirmed.</Text>
+      <Heading size="xsmall">{`${ticket.playbookLabel} · ${finished} of ${ticket.steps.length} ${lead ? 'done' : 'confirmed by the requester'}`}</Heading>
+      <Text>{`Now with: ${ticket.nowWith || '—'}`}</Text>
+      <Text>
+        {ticket.ordered ? 'In order: when a step is done, Tiko tells the next person it is their turn, so nobody has to ask where it is. ' : 'Each team marks only its own step done. '}
+        {lead ? `${ticket.approverName || 'The lead'} signs it off at the end.` : 'The requester confirms each step; the request closes when every step is confirmed.'}
+      </Text>
       <DynamicTable head={head} rows={rows} />
     </Stack>
   );
@@ -180,8 +184,8 @@ function App() {
         </SectionMessage>
       )}
       {ticket.stage === 'verified' && (
-        <SectionMessage appearance="success" title="Confirmed by the requester">
-          <Text>{ticket.reporterName || 'The requester'} confirmed it's done{ticket.verifiedAt ? ` on ${when(ticket.verifiedAt)}` : ''}.</Text>
+        <SectionMessage appearance="success" title={ticket.signOff === 'lead' ? `Signed off by ${ticket.approverName || 'the lead'}` : 'Confirmed by the requester'}>
+          <Text>{ticket.signOff === 'lead' ? `${ticket.approverName || 'The lead'} signed it off` : `${ticket.reporterName || 'The requester'} confirmed it's done`}{ticket.verifiedAt ? ` on ${when(ticket.verifiedAt)}` : ''}.</Text>
         </SectionMessage>
       )}
       {ticket.stage === 'closed_unconfirmed' && (

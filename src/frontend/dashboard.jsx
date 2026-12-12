@@ -7,6 +7,7 @@ import { invoke } from '@forge/bridge';
 import { UrgencyLozenge, StageLozenge, when } from './shared.jsx';
 
 const tile = xcss({ padding: 'space.200', borderRadius: 'border.radius.200', backgroundColor: 'color.background.neutral.subtle' });
+const stepBox = xcss({ padding: 'space.150', borderRadius: 'border.radius.100', borderColor: 'color.border', borderWidth: 'border.width', borderStyle: 'solid' });
 const bigTile = xcss({ padding: 'space.200', borderRadius: 'border.radius.200', backgroundColor: 'color.background.accent.green.subtlest' });
 
 function Stat({ label, value, sub, strong }) {
@@ -32,13 +33,28 @@ const EXAMPLES = [
   { team: 'Facilities', say: '3楼靠窗那边空调太热了 (any language)', who: 'Building services', confirm: 'The employee who reported it' },
 ];
 
+function StuckTable({ stuck, siteUrl }) {
+  const head = { cells: ['Request', 'Step', 'With', 'Waiting', 'Nudged'].map((c) => ({ key: c, content: c })) };
+  const rows = stuck.map((x, i) => ({
+    key: `st-${i}`,
+    cells: [
+      { key: 'k', content: siteUrl ? <Link href={`${siteUrl}/browse/${x.key}`}>{x.key}</Link> : x.key },
+      { key: 's', content: x.step },
+      { key: 'w', content: x.who },
+      { key: 'h', content: x.hours >= 48 ? `${Math.round(x.hours / 24)} days` : `${x.hours}h` },
+      { key: 'n', content: x.nudges ? `${x.nudges}×` : '—' },
+    ],
+  }));
+  return <DynamicTable head={head} rows={rows} />;
+}
+
 function ExamplesTable() {
   const head = { cells: ['Team', 'Someone says…', 'Tiko sends it to', 'Closed only when…'].map((c) => ({ key: c, content: c })) };
   const rows = EXAMPLES.map((e, i) => ({ key: `ex-${i}`, cells: [{ key: 't', content: e.team }, { key: 's', content: `"${e.say}"` }, { key: 'w', content: e.who }, { key: 'c', content: e.confirm }] }));
   return <DynamicTable head={head} rows={rows} />;
 }
 
-function Overview({ data, reload }) {
+function Overview({ data, reload, siteUrl }) {
   const m = data.metrics;
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -63,7 +79,11 @@ function Overview({ data, reload }) {
   const teamData = Object.entries(m.byTeam || {}).map(([team, v]) => ({ team, requests: v.total }));
   return (
     <Stack space="space.300">
-      <SectionMessage appearance={m.verifiedRate != null && m.verifiedRate < 80 ? 'warning' : 'information'} title="Done is not done until they say so">
+      <SectionMessage appearance={m.stuck?.length ? 'warning' : 'information'} title={'Nobody had to ask "where is it?"'}>
+        <Text>
+          {`Tiko passed ${m.handoffs || 0} steps to the next person the moment the one before was done. `}
+          {m.stuck?.length ? `${m.stuck.length} ${m.stuck.length === 1 ? 'step is' : 'steps are'} waiting longer than ${data.settings?.stepHours || 24}h: the people who have them were nudged.` : 'Nothing is stuck right now.'}
+        </Text>
         <Text>
           {m.technicianSaidFixed} requests were marked done, by teams or bots, and requesters confirmed {m.doneThenConfirmed ?? m.verifiedByResident} of them.
           {m.reopened ? ` ${m.reopened} came back after a "done".` : ''}
@@ -71,14 +91,22 @@ function Overview({ data, reload }) {
         </Text>
       </SectionMessage>
       <Inline space="space.200" shouldWrap>
-        <Stat label="Closed by AI agents and bots" value={m.agentClosed || 0} sub={m.agentClosed ? `${m.agentConfirmed} confirmed · ${m.agentSentBack} sent back` : 'none yet'} strong />
+        <Stat label="Passed on, nobody asked" value={m.handoffs || 0} sub="steps handed to the next person" strong />
+        <Stat label="Stuck now" value={m.stuck?.length || 0} sub={`waiting over ${data.settings?.stepHours || 24}h`} />
         <Stat label="Raised" value={m.reported} sub={m.emergencies ? `${m.emergencies} emergency` : null} />
         <Stat label="Open now" value={m.open} />
         <Stat label="Marked done" value={m.technicianSaidFixed} />
         <Stat label="Confirmed by requesters" value={m.verifiedByResident} sub={m.verifiedRate != null ? `${m.doneThenConfirmed} of ${m.technicianSaidFixed} "done" (${m.verifiedRate}%)` : null} strong />
         <Stat label="Sent back by requesters" value={m.reopened} sub={m.firstTimeFixRate != null ? `${m.firstTimeFixRate}% done first time` : null} />
         <Stat label="Closed, never confirmed" value={m.closedUnconfirmed} sub={m.waitingForResident ? `${m.waitingForResident} waiting now` : null} />
+        <Stat label="Closed by AI agents and bots" value={m.agentClosed || 0} sub={m.agentClosed ? `${m.agentConfirmed} confirmed · ${m.agentSentBack} sent back` : 'none yet'} />
       </Inline>
+      {m.stuck?.length > 0 && (
+        <Stack space="space.100">
+          <Heading size="small">Where it's stuck</Heading>
+          <StuckTable stuck={m.stuck} siteUrl={siteUrl} />
+        </Stack>
+      )}
       <Stack space="space.200">
         {stageData.length > 0 && (
           <Box>
@@ -92,8 +120,8 @@ function Overview({ data, reload }) {
         )}
       </Stack>
       <Inline space="space.100" alignBlock="center">
-        <Button isDisabled={busy} onClick={async () => { setBusy(true); const r = await invoke('runRemindersNow'); setBusy(false); setMsg(r.ok ? `Reminders sent: ${r.data.reminded.length}, closed unconfirmed: ${r.data.closed.length}` : r.error); reload(); }}>
-          Nudge requesters now
+        <Button isDisabled={busy} onClick={async () => { setBusy(true); const r = await invoke('runRemindersNow'); setBusy(false); setMsg(r.ok ? `Nudged ${r.data.nudgedSteps?.length || 0} waiting steps · reminded ${r.data.reminded.length} requesters · closed unconfirmed: ${r.data.closed.length}` : r.error); reload(); }}>
+          Send reminders now
         </Button>
         {msg && <Text>{msg}</Text>}
       </Inline>
@@ -102,7 +130,7 @@ function Overview({ data, reload }) {
 }
 
 function Requests({ data, siteUrl }) {
-  const head = { cells: ['Request', 'What they said', 'Team', 'Kind', 'Urgency', 'Stage', 'Attempt', 'Assignee', 'Raised'].map((c) => ({ key: c, content: c })) };
+  const head = { cells: ['Request', 'What they said', 'Team', 'Kind', 'Urgency', 'Stage', 'Attempt', 'Now with', 'Raised'].map((c) => ({ key: c, content: c })) };
   const rows = data.tickets.map((t) => ({
     key: t.key,
     cells: [
@@ -113,11 +141,122 @@ function Requests({ data, siteUrl }) {
       { key: 'u', content: <UrgencyLozenge urgency={t.triage?.urgency} /> },
       { key: 'st', content: <StageLozenge stage={t.stage} label={t.stageLabel} /> },
       { key: 'a', content: String(t.attempts) },
-      { key: 'tech', content: t.technician?.displayName || '—' },
+      { key: 'tech', content: t.nowWith || '—' },
       { key: 'c', content: when(t.createdAt) },
     ],
   }));
   return <DynamicTable head={head} rows={rows} rowsPerPage={15} emptyView="No requests yet" />;
+}
+
+const NEW_STEP = { title: '', owner: 'team', team: 'general', personId: null };
+
+function toDraft(p, leadDefault) {
+  return {
+    key: p.custom ? p.key : null,
+    label: p.label || '',
+    match: (p.match || []).join(', '),
+    ordered: p.ordered !== false,
+    signOff: p.signOff || 'requester',
+    leadId: p.lead?.accountId || leadDefault || null,
+    steps: (p.steps || []).map((s) => ({ title: s.title, owner: s.owner || 'team', team: s.team || p.owner || 'general', personId: s.person?.accountId || null })),
+  };
+}
+
+// A team writes down how it already works, once. Tiko then runs every matching request through it.
+function Processes({ setup, onSaved }) {
+  const [list, setList] = useState(setup.settings.playbooks || []);
+  const [draft, setDraft] = useState(null);
+  const [rev, setRev] = useState(0);
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const teamName = Object.fromEntries(setup.teams.map((t) => [t.value, t.label]));
+  const ownerOpts = [...setup.teams.map((t) => ({ label: `Team: ${t.label}`, value: `team:${t.value}` })), { label: 'The person who asked', value: 'requester' }, { label: 'One person (pick below)', value: 'person' }];
+  const signOpts = [{ label: 'The person who asked', value: 'requester' }, { label: 'A lead signs it off', value: 'lead' }];
+  const open = (d) => { setDraft(d); setRev((r) => r + 1); setMsg(null); };
+  const setStep = (i, patch) => setDraft({ ...draft, steps: draft.steps.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+  const save = async () => {
+    setBusy(true);
+    const owner = draft.steps.find((x) => x.owner === 'team')?.team || 'general';
+    const r = await invoke('saveProcess', { ...draft, owner });
+    setBusy(false);
+    if (!r.ok) return setMsg({ appearance: 'error', text: r.error });
+    setList(r.data);
+    setMsg({ appearance: 'success', text: `Saved "${draft.label}". New requests that mention "${draft.match.split(',')[0].trim()}" now follow it.` });
+    setDraft(null);
+    onSaved();
+  };
+  const remove = async (key) => {
+    setBusy(true);
+    const r = await invoke('deleteProcess', { key });
+    setBusy(false);
+    if (r.ok) setList(r.data);
+  };
+  const who = (p) => (p.signOff === 'lead' ? `${p.lead?.displayName || 'A lead'} signs off` : 'The person who asked');
+  const head = { cells: ['Process', 'Used when a request mentions', 'Steps', 'Decides it is done', ''].map((c) => ({ key: c || 'act', content: c })) };
+  const rows = list.map((p) => ({
+    key: p.key,
+    cells: [
+      { key: 'n', content: p.label },
+      { key: 'm', content: p.match.slice(0, 4).join(', ') },
+      { key: 's', content: `${p.steps.length}${p.ordered ? ', in order' : ''}` },
+      { key: 'd', content: who(p) },
+      { key: 'a', content: <Inline space="space.050"><Button appearance="subtle" isDisabled={busy} onClick={() => open(toDraft(p))}>Edit</Button><Button appearance="subtle" isDisabled={busy} onClick={() => remove(p.key)}>Remove</Button></Inline> },
+    ],
+  }));
+
+  return (
+    <Stack space="space.150">
+      <Heading size="small">5. Your own processes</Heading>
+      <Text>Write down how your team already does it, once: the steps, who does each, and who decides it's done. When a request mentions one of its words, Tiko splits it into these steps, tells each person when it's their turn, and nudges anyone who has had a step too long. Chat stays for ideas; nobody has to ask "where is it?".</Text>
+      {msg && <SectionMessage appearance={msg.appearance}><Text>{msg.text}</Text></SectionMessage>}
+      {list.length > 0 && <DynamicTable head={head} rows={rows} />}
+      <Text size="small">{`Built in, every step at once: ${(setup.builtIn || []).map((b) => b.label).join(', ')}.`}</Text>
+      {!draft && (
+        <Inline space="space.100" shouldWrap>
+          <Button appearance="primary" isDisabled={busy} onClick={() => open({ key: null, label: '', match: '', ordered: true, signOff: 'requester', leadId: null, steps: [{ ...NEW_STEP }] })}>New process</Button>
+          {(setup.templates || []).map((t) => (
+            <Button key={t.value} isDisabled={busy} onClick={() => open(toDraft(t, setup.settings.managerAccountId))}>{`Start from: ${t.label}`}</Button>
+          ))}
+        </Inline>
+      )}
+      {draft && (
+        <Box xcss={tile}>
+          <Stack space="space.150">
+            <Heading size="xsmall">{draft.key ? `Edit "${draft.label}"` : 'New process'}</Heading>
+            <Label labelFor="p-name">Name</Label>
+            <Textfield id="p-name" value={draft.label} placeholder="Client campaign" onChange={(e) => setDraft({ ...draft, label: e.target.value })} />
+            <Label labelFor="p-words">Tiko uses it when a request mentions (comma separated)</Label>
+            <Textfield id="p-words" value={draft.match} placeholder="campaign, pitch for, 广告方案" onChange={(e) => setDraft({ ...draft, match: e.target.value })} />
+            <Text weight="medium">Steps</Text>
+            {draft.steps.map((x, i) => (
+              <Box key={`step-${rev}-${i}`} xcss={stepBox}>
+                <Stack space="space.075">
+                  <Label labelFor={`p-step-${i}`}>{`Step ${i + 1}`}</Label>
+                  <Textfield id={`p-step-${i}`} value={x.title} placeholder="What happens in this step" onChange={(e) => setStep(i, { title: e.target.value })} />
+                  <Select inputId={`p-owner-${i}`} options={ownerOpts} value={ownerOpts.find((o) => o.value === (x.owner === 'team' ? `team:${x.team}` : x.owner))} onChange={(o) => { const v = o?.value || 'team:general'; setStep(i, v.startsWith('team:') ? { owner: 'team', team: v.slice(5), personId: null } : { owner: v }); }} />
+                  {x.owner === 'person' && <UserPicker name={`p-person-${i}`} label="Who does this step" defaultValue={x.personId || undefined} onChange={(u) => setStep(i, { personId: u?.id || null })} />}
+                  {x.owner === 'team' && <Text size="small">{`Goes to whoever handles ${teamName[x.team] || x.team} (section 2).`}</Text>}
+                  {draft.steps.length > 1 && <Inline><Button appearance="subtle" onClick={() => { setDraft({ ...draft, steps: draft.steps.filter((_, j) => j !== i) }); setRev((r) => r + 1); }}>Remove this step</Button></Inline>}
+                </Stack>
+              </Box>
+            ))}
+            <Inline><Button onClick={() => setDraft({ ...draft, steps: [...draft.steps, { ...NEW_STEP }] })}>Add a step</Button></Inline>
+            <Inline space="space.100" alignBlock="center">
+              <Toggle id="p-ordered" isChecked={draft.ordered} onChange={() => setDraft({ ...draft, ordered: !draft.ordered })} />
+              <Label labelFor="p-ordered">In order: a step starts when the one before is done, and its owner is told it's their turn</Label>
+            </Inline>
+            <Label labelFor="p-sign">Who decides it's done</Label>
+            <Select inputId="p-sign" options={signOpts} value={signOpts.find((o) => o.value === draft.signOff)} onChange={(o) => setDraft({ ...draft, signOff: o?.value || 'requester' })} />
+            {draft.signOff === 'lead' && <UserPicker key={`lead-${rev}`} name="p-lead" label="Lead who signs it off" defaultValue={draft.leadId || undefined} onChange={(u) => setDraft({ ...draft, leadId: u?.id || null })} />}
+            <Inline space="space.100">
+              <Button appearance="primary" isDisabled={busy} onClick={save}>Save process</Button>
+              <Button appearance="subtle" isDisabled={busy} onClick={() => setDraft(null)}>Cancel</Button>
+            </Inline>
+          </Stack>
+        </Box>
+      )}
+    </Stack>
+  );
 }
 
 function Settings({ onSaved }) {
@@ -138,6 +277,7 @@ function Settings({ onSaved }) {
         managerAccountId: s.managerAccountId,
         reminderHours: s.reminderHours,
         maxReminders: s.maxReminders,
+        stepHours: s.stepHours || 24,
         aiEnabled: s.aiEnabled === true,
         contractChecks: (s.contractChecks?.length ? s.contractChecks : r.data.defaultChecks || []).join('\n'),
         translateTo: (s.translateTo?.length ? s.translateTo : r.data.defaultLanguages || []).join(', '),
@@ -199,11 +339,13 @@ function Settings({ onSaved }) {
         <UserPicker key={`manager-${pickerKey}`} name="manager" label="Service desk lead (gets help requests and anything that is not a request)" defaultValue={form.managerAccountId || undefined} onChange={(u) => setForm({ ...form, managerAccountId: u?.id || null })} />
       </Stack>
       <Stack space="space.100">
-        <Heading size="small">3. Asking the requester</Heading>
+        <Heading size="small">3. Reminders</Heading>
         <Label labelFor="hours">Hours before reminding a requester who hasn't answered</Label>
         <Textfield id="hours" type="number" value={String(form.reminderHours)} onChange={(e) => setForm({ ...form, reminderHours: e.target.value })} />
         <Label labelFor="max">Reminders before closing as "not confirmed"</Label>
         <Textfield id="max" type="number" value={String(form.maxReminders)} onChange={(e) => setForm({ ...form, maxReminders: e.target.value })} />
+        <Label labelFor="stephours">Hours a step can wait before Tiko nudges whoever has it (the second nudge also tells the lead)</Label>
+        <Textfield id="stephours" type="number" value={String(form.stepHours)} onChange={(e) => setForm({ ...form, stepHours: e.target.value })} />
         <Inline space="space.100" alignBlock="center">
           <Toggle id="ai" isChecked={form.aiEnabled} onChange={() => setForm({ ...form, aiEnabled: !form.aiEnabled })} />
           <Label labelFor="ai">Use Forge LLM for triage (off = keyword rules only)</Label>
@@ -221,8 +363,9 @@ function Settings({ onSaved }) {
         <Textfield id="langs" value={form.translateTo} onChange={(e) => setForm({ ...form, translateTo: e.target.value })} />
       </Stack>
       <Button appearance="primary" isDisabled={busy} onClick={save}>Save settings</Button>
+      <Processes setup={setup} onSaved={onSaved} />
       <Stack space="space.100">
-        <Heading size="small">5. Load example requests</Heading>
+        <Heading size="small">6. Load example requests</Heading>
         <Text>See how each team uses Tiko. Each pack adds a few synthetic requests from a fictional company, Maple &amp; Co.</Text>
         <Inline space="space.100" shouldWrap>
           <Button appearance="primary" isDisabled={busy || !form.projectKey} onClick={() => samples([])}>All examples</Button>
@@ -232,7 +375,7 @@ function Settings({ onSaved }) {
         </Inline>
       </Stack>
       <Stack space="space.100">
-        <Heading size="small">6. Start over</Heading>
+        <Heading size="small">7. Start over</Heading>
         <Text>Remove example requests deletes only the Jira requests Tiko created from example packs. Clear tracked requests makes Tiko forget everything it tracks; Jira requests stay.</Text>
         <Inline space="space.100" shouldWrap>
           <Button appearance="danger" isDisabled={busy} onClick={async () => { setBusy(true); const r = await invoke('removeSamples'); setBusy(false); setMsg(r.ok ? { appearance: r.data.failed.length ? 'warning' : 'success', text: `Deleted ${r.data.deleted} example requests.${r.data.failed.length ? ` Could not delete: ${r.data.failed.join(', ')} (you need permission to delete issues).` : ''}` } : { appearance: 'error', text: r.error }); if (r.ok) onSaved(); }}>Remove example requests</Button>
@@ -257,7 +400,7 @@ function App() {
     <Stack space="space.200">
       <Inline spread="space-between" alignBlock="center">
         <Stack space="space.050">
-          <Text>Agents shouldn't grade their own homework. A request closes only when the person who asked says it worked, whoever said it was done.</Text>
+          <Text>Chat is for ideas, not for chasing. Every step knows whose turn it is, and a request closes only when the person who decides says it's done.</Text>
         </Stack>
         <Button appearance="subtle" onClick={load}>Refresh</Button>
       </Inline>
@@ -269,7 +412,7 @@ function App() {
           <Tab>Settings</Tab>
         </TabList>
         <TabPanel>
-          <Box paddingBlock="space.200"><Overview data={data} reload={load} /></Box>
+          <Box paddingBlock="space.200"><Overview data={data} reload={load} siteUrl={context?.siteUrl} /></Box>
         </TabPanel>
         <TabPanel>
           <Box paddingBlock="space.200"><Requests data={data} siteUrl={context?.siteUrl} /></Box>

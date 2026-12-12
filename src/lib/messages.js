@@ -107,22 +107,65 @@ export function internalNeedHelp({ assigneeName, note }) {
 
 // ---- SOP (playbook) messages ----
 function stepLine(s, l) {
+  if (s.owner === 'requester') return l === 'zh' ? `· ${s.zh || s.title}（您）` : `· ${s.title} (you)`;
   const who = s.assignee?.displayName || teamLabel(s.team, l);
+  if (s.signoff) return l === 'zh' ? `· ${s.zh || s.title}` : `· ${s.title}`;
   return l === 'zh' ? `· ${s.zh || s.title}（${teamLabel(s.team, 'zh')} · ${who}）` : `· ${s.title} (${teamLabel(s.team)} · ${who})`;
 }
 
-export function notedPlaybook({ key, label, zh, steps, language }) {
+export function notedPlaybook({ key, label, zh, steps, ordered = false, approverName = null, language }) {
   const l = lang(language);
   if (l === 'zh') {
-    return `收到，编号 ${key}。这是「${zh || label}」流程，我已经拆成 ${steps.length} 步派给各部门：\n${steps.map((s) => stepLine(s, 'zh')).join('\n')}\n每一步办好后我都会来问您。每一步您都确认了，才算完成。\n${SIGN.zh}`;
+    const how = ordered ? `按顺序一步一步走：每一步轮到谁，我会直接告诉他，不用您去问「到哪了」。` : `每一步办好后我都会来问您。`;
+    const end = approverName ? `最后由${approverName}确认，才算完成。` : `每一步您都确认了，才算完成。`;
+    return `收到，编号 ${key}。这是「${zh || label}」流程，一共 ${steps.length} 步：\n${steps.map((s) => stepLine(s, 'zh')).join('\n')}\n${how}${end}\n${SIGN.zh}`;
   }
-  return `Got it — ${key}. This is the "${label}" playbook, so I've split it into ${steps.length} steps:\n${steps.map((s) => stepLine(s, 'en')).join('\n')}\nI'll check with you as each step is done. It's only closed when you've confirmed every step.\n${SIGN.en}`;
+  const how = ordered ? "They go in order. I'll tell each person when it's their turn, so nobody has to ask where it is." : "I'll check with you as each step is done.";
+  const end = approverName ? `It's finished when ${approverName} signs it off.` : "It's only closed when you've confirmed every step.";
+  return `Got it — ${key}. This is the "${label}" process: ${steps.length} steps.\n${steps.map((s) => stepLine(s, 'en')).join('\n')}\n${how} ${end}\n${SIGN.en}`;
 }
 
-export function askStep({ key, step, who, language }) {
+function nextLine(next, l) {
+  if (!next) return '';
+  const who = next.owner === 'requester' ? (l === 'zh' ? '您' : 'you') : next.assignee?.displayName || teamLabel(next.team, l);
+  return l === 'zh' ? `\n下一步：「${next.zh || next.title}」，已经交给${who}。` : `\nNext: "${next.title}", now with ${who}.`;
+}
+
+export function askStep({ key, step, who, next = null, language }) {
   const l = lang(language);
-  if (l === 'zh') return `${who || teamLabel(step.team, 'zh')}说「${step.zh || step.title}」已经办好了（${key}）。真的好了吗？请在服务门户的清单里点 ✓ 或 ✗。\n${SIGN.zh}`;
-  return `${who || teamLabel(step.team)} says "${step.title}" is done (${key}). Is it? Tick ✓ or ✗ on the checklist in the portal.\n${SIGN.en}`;
+  if (l === 'zh') return `${who || teamLabel(step.team, 'zh')}说「${step.zh || step.title}」已经办好了（${key}）。真的好了吗？请在服务门户的清单里点 ✓ 或 ✗。${nextLine(next, 'zh')}\n${SIGN.zh}`;
+  return `${who || teamLabel(step.team)} says "${step.title}" is done (${key}). Is it? Tick ✓ or ✗ on the checklist in the portal.${nextLine(next, 'en')}\n${SIGN.en}`;
+}
+
+// Progress for the person who asked, when a lead (not they) signs the process off: nothing to do, nothing to chase.
+export function stepProgress({ key, step, by, next = null, language }) {
+  const l = lang(language);
+  if (l === 'zh') return `${key}：「${step.zh || step.title}」${by ? `由${by}` : ''}完成了。${nextLine(next, 'zh')}\n${SIGN.zh}`;
+  return `${key}: "${step.title}" is done${by ? ` by ${by}` : ''}.${nextLine(next, 'en')}\n${SIGN.en}`;
+}
+
+// Internal note that @mentions whoever has the step now.
+export function yourTurn({ step, prev = null, prevBy = null }) {
+  const before = prev ? ` "${prev.title}" is done${prevBy ? ` (${prevBy})` : ''}.` : '';
+  if (step.signoff) return `Your turn to sign this off.${before} Every step is done: press "Sign off" in the Tiko panel when you're happy, or send a step back.`;
+  return `Your turn: "${step.title}".${before} Press Done in the Tiko panel when it's finished, and Tiko passes it on.`;
+}
+
+// Public: a step that belongs to the person who asked.
+export function yourTurnRequester({ key, step, prev = null, prevBy = null, language }) {
+  const l = lang(language);
+  if (l === 'zh') return `${key}：轮到您了——「${step.zh || step.title}」。${prev ? `「${prev.zh || prev.title}」已经完成${prevBy ? `（${prevBy}）` : ''}。` : ''}做好后，在服务门户点「我做好了」，我会交给下一步。\n${SIGN.zh}`;
+  return `${key}: your turn — "${step.title}".${prev ? ` "${prev.title}" is done${prevBy ? ` (${prevBy})` : ''}.` : ''} When it's finished, press "I've done this" on the portal and I'll pass it on.\n${SIGN.en}`;
+}
+
+export function requesterStepReminder({ key, step, language }) {
+  if (lang(language) === 'zh') return `${key}：「${step.zh || step.title}」还在等您。做好后在服务门户点「我做好了」。\n${SIGN.zh}`;
+  return `${key}: "${step.title}" is still waiting for you. Press "I've done this" on the portal when it's finished.\n${SIGN.en}`;
+}
+
+// Internal: a step has waited longer than the team said it should.
+export function stepWaiting({ step, hours, escalated = false }) {
+  return `"${step.title}" has been waiting ${hours}h. It's with you: press Done in the Tiko panel when it's finished, or "I need help".${escalated ? ' The service desk lead has been told too.' : ''}`;
 }
 
 export function stepReopened({ key, step, language }) {
@@ -136,6 +179,6 @@ export function useChecklist({ language }) {
   return `This request has several steps. Use the checklist in the portal to tell me which one isn't sorted (tap ✗), and I'll send just that step back.\n${SIGN.en}`;
 }
 
-export function internalPlaybook({ label, steps }) {
-  return `Tiko playbook · ${label} · ${steps.length} steps:\n${steps.map((s) => `- ${s.title} → ${teamLabel(s.team)}${s.assignee?.displayName ? ` (${s.assignee.displayName})` : ' (unassigned)'}`).join('\n')}`;
+export function internalPlaybook({ label, steps, ordered = false }) {
+  return `Tiko playbook · ${label} · ${steps.length} steps${ordered ? ', in order: each one starts when the one before is done' : ''}:\n${steps.map((s) => `- ${s.title} → ${s.owner === 'requester' ? 'the person who asked' : teamLabel(s.team)}${s.assignee?.displayName ? ` (${s.assignee.displayName})` : ' (unassigned)'}`).join('\n')}`;
 }

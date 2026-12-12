@@ -3,7 +3,7 @@
 // but only the person who asked can close it.
 import { classify, interpretReply } from './classify.js';
 import * as M from './messages.js';
-import { PLAYBOOKS, matchPlaybook, buildSteps } from './playbooks.js';
+import { playbooksOf, matchPlaybook, buildSteps } from './playbooks.js';
 import * as C from './contract.js';
 
 export const STAGES = {
@@ -22,9 +22,17 @@ export const OPEN_STAGES = ['dispatched', 'needs_help', 'reopened'];
 // 'requester' is the person who asked, 'person' is anyone else.
 export function closerKind(ticket, { actorId, actorType }) {
   if (actorType === 'app') return 'agent';
-  if (actorId && actorId === ticket.reporterId) return 'requester';
+  if (actorId && actorId === deciderId(ticket)) return 'requester';
   return 'person';
 }
+
+// Who says a request is done: the person who asked, or, for a process signed off by a lead, that lead.
+export function deciderId(ticket) {
+  return ticket.signOff === 'lead' ? ticket.approver?.accountId || null : ticket.reporterId || null;
+}
+
+// A step still to do: its turn has come ('open') or it waits for the step before ('waiting').
+const pending = (x) => x.status === 'open' || x.status === 'waiting';
 
 export const DEFAULT_SETTINGS = {
   projectKey: '',
@@ -32,6 +40,8 @@ export const DEFAULT_SETTINGS = {
   managerAccountId: null,
   reminderHours: 24,
   maxReminders: 2,
+  stepHours: 24, // how long a step can wait before Tiko nudges whoever has it
+  playbooks: [], // the team's own processes (Settings)
   contractChecks: null, // null = the built-in checks in contract.js
   translateTo: null, // null = English and Chinese
 };
@@ -74,6 +84,16 @@ async function moveTo(deps, key, kind) {
   const r = await safe(() => deps.jira.transitionTo(key, 'done'));
   await safe(() => deps.jira.setCloseGate(key, false));
   return r;
+}
+
+// An internal note that @mentions people, so Jira notifies them. Falls back to a plain internal note.
+async function notify(deps, key, text, accountIds = []) {
+  const ids = [...new Set(accountIds.filter(Boolean))];
+  if (ids.length && deps.jira.mentionNote) {
+    const r = await safe(() => deps.jira.mentionNote(key, text, ids));
+    if (!r?.error) return;
+  }
+  await safe(() => deps.jira.internalComment(key, text));
 }
 
 async function safe(fn) {
@@ -124,23 +144,31 @@ export async function triageIssue(deps, issueKey, { force = false } = {}) {
     return ticket;
   }
 
-  // A playbook request: split into steps, one per team, each confirmed by the requester.
-  const playbook = matchPlaybook(text);
+  // A process: the company's own steps. Built-in ones start every step at once and the requester confirms
+  // each; a team's own can run in order, telling each person when it's their turn, and end with a lead's sign-off.
+  const book = playbooksOf(settings);
+  const playbook = matchPlaybook(text, book);
   if (playbook) {
-    const pb = PLAYBOOKS[playbook];
-    triage.team = pb.owner;
+    const pb = book[playbook];
+    triage.team = pb.owner || 'general';
     triage.category = pb.label;
     ticket.playbook = playbook;
-    ticket.steps = buildSteps(playbook, (team) => pickTechnician(settings, team));
+    ticket.playbookLabel = pb.label;
+    ticket.ordered = !!pb.ordered;
+    ticket.signOff = pb.signOff === 'lead' ? 'lead' : 'requester';
+    ticket.approver = ticket.signOff === 'lead' ? pb.lead || null : null;
+    const reporter = issue.reporterId ? { accountId: issue.reporterId, displayName: issue.reporterName || 'The person who asked' } : null;
+    ticket.steps = buildSteps(pb, { pickAssignee: (team) => pickTechnician(settings, team), reporter, at: ticket.createdAt });
     ticket.stage = 'dispatched';
-    const owner = pickTechnician(settings, pb.owner);
+    const owner = pickTechnician(settings, triage.team);
     ticket.technician = owner;
-    ticket.history.push(event(deps, 'triaged', 'tiko', `Playbook: ${pb.label} · ${ticket.steps.length} steps · ${triage.urgency}`));
-    if (owner?.accountId) await safe(() => deps.jira.assign(issue.key, owner.accountId));
+    ticket.history.push(event(deps, 'triaged', 'tiko', `Process: ${pb.label} · ${ticket.steps.length} steps${ticket.ordered ? ' in order' : ''} · ${triage.urgency}`));
+    if (!ticket.ordered && owner?.accountId) await safe(() => deps.jira.assign(issue.key, owner.accountId));
     await safe(() => deps.jira.addLabels(issue.key, ['tiko', `tiko-sop-${playbook}`, `tiko-${triage.urgency}`]));
     await safe(() => deps.jira.setCloseGate(issue.key, false));
-    await safe(() => deps.jira.internalComment(issue.key, M.internalPlaybook({ label: pb.label, steps: ticket.steps })));
-    await safe(() => deps.jira.publicComment(issue.key, M.notedPlaybook({ key: issue.key, label: pb.label, zh: pb.zh, steps: ticket.steps, language: triage.language })));
+    await safe(() => deps.jira.internalComment(issue.key, M.internalPlaybook({ label: pb.label, steps: ticket.steps, ordered: ticket.ordered })));
+    await safe(() => deps.jira.publicComment(issue.key, M.notedPlaybook({ key: issue.key, label: pb.label, zh: pb.zh, steps: ticket.steps, ordered: ticket.ordered, approverName: ticket.approver?.displayName, language: triage.language })));
+    if (ticket.ordered) await handOff(deps, ticket, ticket.steps[0], null);
     await deps.store.saveTicket(ticket);
     return ticket;
   }
@@ -209,7 +237,7 @@ export async function closedInJira(deps, issueKey, { actorId, actorName, actorTy
   ticket.closedEarly = { by: actorName || null, kind, at: now, sentBack: false };
   ticket.history.push(event(deps, 'closed_in_jira', actorName || (kind === 'agent' ? 'an app' : 'someone'), kind === 'agent' ? 'AI agent / automation' : 'before the requester confirmed'));
   if (ticket.steps) {
-    for (const x of ticket.steps) if (x.status === 'open') { x.status = 'done'; x.doneAt = now; }
+    for (const x of ticket.steps) if (pending(x)) { x.status = 'done'; x.doneAt = now; }
   }
   ticket.stage = 'awaiting_resident';
   ticket.fixedAt = now;
@@ -275,41 +303,101 @@ async function closeIfAllConfirmed(deps, ticket) {
   if (!ticket.steps.every((x) => x.status === 'confirmed')) return false;
   ticket.stage = 'verified';
   ticket.verifiedAt = deps.now().toISOString();
-  ticket.history.push(event(deps, 'resident_verified', ticket.reporterName || 'requester', 'every step confirmed'));
+  if (ticket.signOff === 'lead') ticket.history.push(event(deps, 'lead_signed_off', ticket.approver?.displayName || 'the lead', 'every step done'));
+  else ticket.history.push(event(deps, 'resident_verified', ticket.reporterName || 'requester', 'every step confirmed'));
   await thankAndClose(deps, ticket, ticket.triage.language);
   return true;
 }
 
-// A team marks its own step done. The requester is asked to confirm that step.
+// A step's turn has come. Whoever has it is told in Jira (an @mention, and the request is assigned to
+// them), so nobody has to ask "is it my turn?" or "where is it?". A step that belongs to the person who
+// asked is told to them on the portal instead.
+async function handOff(deps, ticket, step, prev, prevBy) {
+  const now = deps.now().toISOString();
+  step.status = 'open';
+  step.openedAt = now;
+  const who = step.assignee?.displayName || M.teamLabel(step.team);
+  ticket.history.push(event(deps, 'handed_off', 'tiko', `${step.title} → ${who}`));
+  if (step.owner === 'requester') {
+    await safe(() => deps.jira.publicComment(ticket.key, M.yourTurnRequester({ key: ticket.key, step, prev, prevBy, language: ticket.triage.language })));
+    return;
+  }
+  if (step.assignee?.accountId) {
+    ticket.technician = step.assignee;
+    await safe(() => deps.jira.assign(ticket.key, step.assignee.accountId));
+  }
+  await notify(deps, ticket.key, M.yourTurn({ step, prev, prevBy }), [step.assignee?.accountId]);
+}
+
+// Someone marks their step done. If the person who asked decides, they're asked to confirm it; if a lead
+// signs the process off, the step is simply done. Either way, in an ordered process the next step starts.
 export async function markStepDone(deps, issueKey, stepId, actor = {}) {
   const ticket = requireTicket(await deps.store.getTicket(issueKey), issueKey);
   const step = findStep(ticket, stepId);
-  if (step.status !== 'open') throw new FlowError(`"${step.title}" is already ${step.status}.`);
-  step.status = 'done';
-  step.doneAt = deps.now().toISOString();
-  ticket.history.push(event(deps, 'step_done', actor.name || step.assignee?.displayName || step.team, step.title));
-  if (ticket.steps.every((x) => x.status !== 'open')) {
-    ticket.stage = 'awaiting_resident';
-    ticket.fixedAt = deps.now().toISOString();
-    ticket.lastNudgeAt = ticket.fixedAt;
-    ticket.remindersSent = 0;
+  if (step.status === 'waiting') {
+    const before = ticket.steps.slice(0, ticket.steps.indexOf(step)).filter(pending).pop();
+    throw new FlowError(`It isn't the turn of "${step.title}" yet${before ? `: "${before.title}" comes first` : ''}.`);
   }
-  await safe(() => deps.jira.publicComment(issueKey, M.askStep({ key: issueKey, step, who: actor.name || step.assignee?.displayName, language: ticket.triage.language })));
+  if (step.status !== 'open') throw new FlowError(`"${step.title}" is already ${step.status}.`);
+  const now = deps.now().toISOString();
+  const by = actor.name || step.assignee?.displayName || M.teamLabel(step.team);
+  if (step.signoff) {
+    if (ticket.approver?.accountId && actor.accountId !== ticket.approver.accountId) throw new FlowError(`Only ${ticket.approver.displayName || 'the lead'} can sign this off.`);
+    const open = ticket.steps.filter((x) => x !== step && x.status !== 'confirmed');
+    if (open.length) throw new FlowError(`Sign-off comes last: "${open[0].title}" isn't done yet.`);
+    step.status = 'confirmed';
+    step.doneAt = now;
+    step.confirmedAt = now;
+    await closeIfAllConfirmed(deps, ticket);
+    await deps.store.saveTicket(ticket);
+    return ticket;
+  }
+  ticket.history.push(event(deps, 'step_done', by, step.title));
+  const next = ticket.ordered ? ticket.steps.find((x) => x.status === 'waiting') : null;
+  // When the next step is the requester's own, their "your turn" message says it all: don't also say "next: you".
+  const nextForMessage = next && next.owner !== 'requester' ? next : null;
+  if (ticket.signOff === 'lead') {
+    step.status = 'confirmed';
+    step.doneAt = now;
+    step.confirmedAt = now;
+    await safe(() => deps.jira.publicComment(issueKey, M.stepProgress({ key: issueKey, step, by, next: nextForMessage, language: ticket.triage.language })));
+  } else {
+    step.status = 'done';
+    step.doneAt = now;
+    if (!ticket.steps.some(pending)) {
+      ticket.stage = 'awaiting_resident';
+      ticket.fixedAt = now;
+      ticket.lastNudgeAt = ticket.fixedAt;
+      ticket.remindersSent = 0;
+    }
+    await safe(() => deps.jira.publicComment(issueKey, M.askStep({ key: issueKey, step, who: by, next: nextForMessage, language: ticket.triage.language })));
+  }
+  if (next) await handOff(deps, ticket, next, step, by);
   await deps.store.saveTicket(ticket);
   return ticket;
+}
+
+// The person who asked marks a step that is theirs (e.g. "make the changes") done, from the portal.
+export async function requesterStepDone(deps, issueKey, stepId, { actorId, name } = {}) {
+  const ticket = requireTicket(await deps.store.getTicket(issueKey), issueKey);
+  const step = findStep(ticket, stepId);
+  if (step.owner !== 'requester') throw new FlowError(`"${step.title}" is for ${step.assignee?.displayName || 'the team'} to mark done.`);
+  if (ticket.reporterId && actorId !== ticket.reporterId) throw new FlowError('Only the person who raised this request can mark their own step done.');
+  return markStepDone(deps, issueKey, stepId, { accountId: actorId, name: name || ticket.reporterName });
 }
 
 // The requester confirms one step, or sends it back to that team.
 export async function confirmStep(deps, issueKey, stepId, { actorId, ok, note = '', via = 'portal' }) {
   const ticket = requireTicket(await deps.store.getTicket(issueKey), issueKey);
   if (ticket.reporterId && actorId !== ticket.reporterId) throw new FlowError('Only the person who raised this request can confirm it.');
+  if (ticket.signOff === 'lead') throw new FlowError(`${ticket.approver?.displayName || 'The lead'} signs this one off, so there's nothing to confirm step by step.`);
   const step = findStep(ticket, stepId);
   if (step.status !== 'done') throw new FlowError(`"${step.title}" isn't waiting for your confirmation.`);
   if (ok) {
     step.status = 'confirmed';
     step.confirmedAt = deps.now().toISOString();
     ticket.history.push(event(deps, 'step_confirmed', ticket.reporterName || 'requester', step.title));
-    if (!(await closeIfAllConfirmed(deps, ticket)) && ticket.steps.every((x) => x.status !== 'open')) ticket.stage = 'awaiting_resident';
+    if (!(await closeIfAllConfirmed(deps, ticket)) && !ticket.steps.some(pending)) ticket.stage = 'awaiting_resident';
   } else {
     step.status = 'open';
     step.attempts += 1;
@@ -444,14 +532,37 @@ export async function setTechnicianForTicket(deps, issueKey, tech, actor = {}) {
   return ticket;
 }
 
-// Scheduled: nudge requesters who haven't answered; after maxReminders, close as "not confirmed".
+// Scheduled. A step that has waited too long: its owner is nudged (and, the second time, the service desk
+// lead too), so nobody has to chase it in chat. A requester who hasn't answered: reminded, and after
+// maxReminders the request closes as "not confirmed".
 export async function runReminders(deps, { force = false } = {}) {
   const settings = await settingsOf(deps);
   const tickets = await deps.store.listTickets();
   const now = deps.now().getTime();
   const waitMs = Math.max(0, Number(settings.reminderHours) || 24) * 3600 * 1000;
-  const done = { reminded: [], closed: [] };
+  const stepMs = Math.max(1, Number(settings.stepHours) || 24) * 3600 * 1000;
+  const done = { reminded: [], closed: [], nudgedSteps: [] };
   for (const t of tickets) {
+    if (t.steps && OPEN_STAGES.includes(t.stage)) {
+      let touched = false;
+      for (const st of t.steps) {
+        if (st.status !== 'open') continue;
+        const opened = new Date(st.openedAt || t.createdAt).getTime();
+        const since = new Date(st.nudgedAt || st.openedAt || t.createdAt).getTime();
+        if (!force && now - since < stepMs) continue;
+        st.nudges = (st.nudges || 0) + 1;
+        st.nudgedAt = deps.now().toISOString();
+        const hours = Math.max(0, Math.round((now - opened) / 3600000));
+        const escalate = st.nudges >= 2 && settings.managerAccountId;
+        t.history.push(event(deps, 'step_nudged', 'tiko', `${st.title} · waiting ${hours}h${escalate ? ' · lead told' : ''}`));
+        if (st.owner === 'requester') await safe(() => deps.jira.publicComment(t.key, M.requesterStepReminder({ key: t.key, step: st, language: t.triage.language })));
+        else await notify(deps, t.key, M.stepWaiting({ step: st, hours, escalated: !!escalate }), [st.assignee?.accountId, escalate ? settings.managerAccountId : null]);
+        done.nudgedSteps.push(`${t.key}: ${st.title}`);
+        touched = true;
+      }
+      if (touched) await deps.store.saveTicket(t);
+      continue;
+    }
     if (t.stage !== 'awaiting_resident') continue;
     const last = new Date(t.lastNudgeAt || t.fixedAt).getTime();
     if (!force && now - last < waitMs) continue;
@@ -480,10 +591,11 @@ function hoursBetween(a, b) {
 }
 
 // The numbers a service desk lead actually needs: how many "done" requests were really done.
-export function metrics(tickets) {
+// `now` and `stepHours` add where things are stuck right now (steps waiting longer than stepHours).
+export function metrics(tickets, { now = null, stepHours = 24 } = {}) {
   // 'not_repair' is the stored stage name for messages that weren't requests (kept for saved data).
   const requests = tickets.filter((t) => t.stage !== 'not_repair');
-  const techSaidFixed = requests.filter((t) => t.history.some((h) => h.type === 'technician_fixed' || h.type === 'closed_in_jira') || (t.steps && t.steps.every((x) => x.status !== 'open')) || (t.steps && t.stage === 'verified'));
+  const techSaidFixed = requests.filter((t) => t.history.some((h) => h.type === 'technician_fixed' || h.type === 'closed_in_jira') || (t.steps && !t.steps.some(pending)) || (t.steps && t.stage === 'verified'));
   const verified = requests.filter((t) => t.stage === 'verified');
   // A requester can confirm before the team presses Done (or close it themselves), so the rate is
   // taken over the requests a team marked done, never over all confirmations: it can't pass 100%.
@@ -503,7 +615,23 @@ export function metrics(tickets) {
     if (t.attempts > 1) byTeam[k].reopened += 1;
   }
   const byAgent = requests.filter((t) => t.closedEarly?.kind === 'agent');
+  // Hand-offs Tiko made: each one is a "your turn" nobody had to send in chat.
+  const handoffs = requests.reduce((n, t) => n + t.history.filter((h) => h.type === 'handed_off').length, 0);
+  const stuck = [];
+  const at = now ? new Date(now).getTime() : null;
+  if (at) {
+    for (const t of open) {
+      for (const st of t.steps || []) {
+        if (st.status !== 'open') continue;
+        const hours = (at - new Date(st.openedAt || t.createdAt).getTime()) / 3600000;
+        if (hours >= (Number(stepHours) || 24)) stuck.push({ key: t.key, step: st.title, who: st.assignee?.displayName || M.teamLabel(st.team), hours: Math.round(hours), nudges: st.nudges || 0 });
+      }
+    }
+    stuck.sort((a, b) => b.hours - a.hours);
+  }
   return {
+    handoffs,
+    stuck,
     agentClosed: byAgent.length,
     agentConfirmed: byAgent.filter((t) => t.stage === 'verified' && !t.closedEarly.sentBack).length,
     agentSentBack: byAgent.filter((t) => t.closedEarly.sentBack).length,

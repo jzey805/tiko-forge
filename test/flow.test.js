@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { classifyByRules, classify, parseTriageJson, interpretReplyByRules } from '../src/lib/classify.js';
 import * as F from '../src/lib/flow.js';
 import { SAMPLE_PACKS } from '../src/lib/samples.js';
+import { TEMPLATES, normalizeProcess } from '../src/lib/playbooks.js';
 
 function fakeDeps({ llm = null, issues = {} } = {}) {
   const tickets = new Map();
@@ -27,6 +28,7 @@ function fakeDeps({ llm = null, issues = {} } = {}) {
     addLabels: async (key, labels) => log.push(['labels', key, labels.join(',')]),
     transitionTo: async (key, kind) => log.push(['transition', key, kind]),
     setCloseGate: async (key, allowed) => log.push(['gate', key, allowed]),
+    mentionNote: async (key, text, ids) => log.push(['mention', key, ids.join(','), text]),
   };
   const store = {
     getTicket: async (k) => (tickets.has(k) ? structuredClone(tickets.get(k)) : null),
@@ -34,7 +36,7 @@ function fakeDeps({ llm = null, issues = {} } = {}) {
     listTickets: async () => [...tickets.values()].map((t) => structuredClone(t)),
     getSettings: async () => settings,
   };
-  return { deps: { jira, store, llmChat: llm, now: () => clock }, log, advance: (h) => (clock = new Date(clock.getTime() + h * 3600000)) };
+  return { deps: { jira, store, llmChat: llm, now: () => clock }, log, settings, advance: (h) => (clock = new Date(clock.getTime() + h * 3600000)) };
 }
 
 test('rules route requests to the right team, in English and Chinese', () => {
@@ -371,3 +373,93 @@ test('contract results still parse when Rovo rewrites them as "Warning: check. n
   assert.deepEqual(items.map((i) => i.status), ['warn', 'missing', 'ok']);
   assert.equal(items[0].note, '40,000 vs 45,000');
 });
+
+const TEAM_KEYS = ['it', 'hr', 'finance', 'legal', 'facilities', 'general'];
+
+test('own process, in order: each person is told when it is their turn, and the lead signs it off', async () => {
+  const { deps, log, settings } = fakeDeps({ issues: { 'XL-50': { summary: 'Pitch for the Northwind spring campaign, client meeting on Thursday' } } });
+  settings.technicians.finance = { accountId: 'fin-1', displayName: 'Kim (Finance)' };
+  settings.playbooks = [normalizeProcess({ ...TEMPLATES.campaign, lead: { accountId: 'boss', displayName: 'Rae' } }, { teams: TEAM_KEYS, people: { boss: 'Rae' } })];
+  const t = await F.triageIssue(deps, 'XL-50');
+  assert.equal(t.playbook, 'c-client-campaign');
+  assert.deepEqual(t.steps.map((x) => x.status), ['open', 'waiting', 'waiting', 'waiting', 'waiting']);
+  assert.equal(t.steps.at(-1).signoff, true);
+  assert.ok(log.some((l) => l[0] === 'public' && /They go in order/.test(l[2]) && /Rae signs it off/.test(l[2])));
+  // Step 1 is the requester's: told on the portal, not by assigning the issue to a customer.
+  assert.ok(log.some((l) => l[0] === 'public' && /your turn — "Kick-off/.test(l[2])));
+  assert.ok(!log.some((l) => l[0] === 'assign' && l[2] === 'emp-1'));
+
+  await assert.rejects(() => F.markStepDone(deps, 'XL-50', 's2', { name: 'Sam' }), /isn't the turn of "Three ideas" yet: "Kick-off/);
+  await assert.rejects(() => F.requesterStepDone(deps, 'XL-50', 's1', { actorId: 'someone-else' }), /Only the person who raised/);
+  let cur = await F.requesterStepDone(deps, 'XL-50', 's1', { actorId: 'emp-1' });
+  assert.equal(cur.steps[0].status, 'confirmed', 'a lead signs off, so a finished step needs no requester tick');
+  assert.equal(cur.steps[1].status, 'open');
+  assert.ok(log.some((l) => l[0] === 'mention' && l[2] === 'desk-1' && /Your turn: "Three ideas"\. "Kick-off: write down what the client wants" is done \(Mia\)/.test(l[3])));
+  assert.ok(log.some((l) => l[0] === 'assign' && l[2] === 'desk-1'));
+
+  cur = await F.markStepDone(deps, 'XL-50', 's2', { name: 'Sam' });
+  assert.ok(log.some((l) => l[0] === 'mention' && l[2] === 'fin-1' && /Budget agreed/.test(l[3])));
+  assert.ok(log.some((l) => l[0] === 'public' && /"Three ideas" is done by Sam\.\nNext: "Budget agreed", now with Kim \(Finance\)/.test(l[2])));
+  await F.markStepDone(deps, 'XL-50', 's3', { name: 'Kim' });
+  await F.requesterStepDone(deps, 'XL-50', 's4', { actorId: 'emp-1' });
+  assert.ok(log.some((l) => l[0] === 'mention' && l[2] === 'boss' && /Your turn to sign this off/.test(l[3])));
+
+  await assert.rejects(() => F.markStepDone(deps, 'XL-50', 'signoff', { accountId: 'emp-1', name: 'Mia' }), /Only Rae can sign this off/);
+  await assert.rejects(() => F.confirmStep(deps, 'XL-50', 's2', { actorId: 'emp-1', ok: true }), /Rae signs this one off/);
+  cur = await F.markStepDone(deps, 'XL-50', 'signoff', { accountId: 'boss', name: 'Rae' });
+  assert.equal(cur.stage, 'verified');
+  assert.ok(cur.history.some((h) => h.type === 'lead_signed_off' && h.by === 'Rae'));
+  assert.ok(log.some((l) => l[0] === 'transition' && l[1] === 'XL-50' && l[2] === 'done'));
+  assert.equal(F.metrics([cur]).handoffs, 5);
+});
+
+test('own process with the person who asked deciding: steps in order, each still confirmed by them', async () => {
+  const { deps, settings } = fakeDeps({ issues: { 'XL-51': { summary: 'Can you review this contract from Lumen Paper?' } } });
+  settings.technicians.legal = { accountId: 'law-1', displayName: 'Jo (Legal)' };
+  settings.playbooks = [normalizeProcess({ ...TEMPLATES.contract, signOff: 'requester' }, { teams: TEAM_KEYS })];
+  let t = await F.triageIssue(deps, 'XL-51');
+  assert.equal(t.playbook, 'c-supplier-contract');
+  assert.equal(t.steps.length, 3, 'no sign-off step when the person who asked decides');
+  t = await F.markStepDone(deps, 'XL-51', 's1', { name: 'Jo' });
+  assert.equal(t.steps[0].status, 'done');
+  assert.equal(t.steps[1].status, 'open');
+  assert.equal(t.stage, 'dispatched', 'not waiting for the requester while steps are still to do');
+  await F.confirmStep(deps, 'XL-51', 's1', { actorId: 'emp-1', ok: true });
+  await F.requesterStepDone(deps, 'XL-51', 's2', { actorId: 'emp-1' });
+  t = await F.markStepDone(deps, 'XL-51', 's3', { name: 'Jo' });
+  assert.equal(t.stage, 'awaiting_resident');
+  await F.confirmStep(deps, 'XL-51', 's2', { actorId: 'emp-1', ok: true });
+  t = await F.confirmStep(deps, 'XL-51', 's3', { actorId: 'emp-1', ok: true });
+  assert.equal(t.stage, 'verified');
+});
+
+test('a step that waits too long: its owner is nudged, then the lead; the dashboard shows where it is stuck', async () => {
+  const { deps, log, settings, advance } = fakeDeps({ issues: { 'XL-52': { summary: 'Pitch for the Acme summer campaign' } } });
+  settings.playbooks = [normalizeProcess({ ...TEMPLATES.campaign, steps: TEMPLATES.campaign.steps.slice(1, 3), lead: { accountId: 'boss' } }, { teams: TEAM_KEYS, people: { boss: 'Rae' } })];
+  await F.triageIssue(deps, 'XL-52');
+  advance(5);
+  assert.deepEqual((await F.runReminders(deps)).nudgedSteps, [], 'not yet: under 24 hours');
+  advance(20);
+  assert.deepEqual((await F.runReminders(deps)).nudgedSteps, ['XL-52: Three ideas']);
+  assert.ok(log.some((l) => l[0] === 'mention' && l[2] === 'desk-1' && /has been waiting 25h/.test(l[3])));
+  advance(24);
+  await F.runReminders(deps);
+  assert.ok(log.some((l) => l[0] === 'mention' && l[2] === 'desk-1,lead' && /lead has been told/.test(l[3])));
+  const m = F.metrics(await deps.store.listTickets(), { now: deps.now(), stepHours: 24 });
+  assert.deepEqual(m.stuck.map((x) => [x.key, x.step, x.who, x.hours, x.nudges]), [['XL-52', 'Three ideas', 'Service desk', 49, 2]]);
+  await F.markStepDone(deps, 'XL-52', 's1', { name: 'Sam' });
+  const after = F.metrics(await deps.store.listTickets(), { now: deps.now(), stepHours: 24 });
+  assert.equal(after.stuck.length, 0, 'the next step just started, so nothing is stuck');
+});
+
+test('writing a process: plain-English errors for what is missing', () => {
+  const ok = { label: 'Client campaign', match: 'campaign, pitch', steps: [{ title: 'Ideas', owner: 'team', team: 'general' }] };
+  assert.equal(normalizeProcess(ok, { teams: TEAM_KEYS }).key, 'c-client-campaign');
+  assert.deepEqual(normalizeProcess(ok, { teams: TEAM_KEYS }).match, ['campaign', 'pitch']);
+  assert.throws(() => normalizeProcess({ ...ok, label: ' ' }, { teams: TEAM_KEYS }), /Give the process a name/);
+  assert.throws(() => normalizeProcess({ ...ok, match: '' }, { teams: TEAM_KEYS }), /at least one word/);
+  assert.throws(() => normalizeProcess({ ...ok, steps: [{ title: '' }] }, { teams: TEAM_KEYS }), /at least one step/);
+  assert.throws(() => normalizeProcess({ ...ok, steps: [{ title: 'Design', owner: 'person' }] }, { teams: TEAM_KEYS }), /Pick the person for "Design"/);
+  assert.throws(() => normalizeProcess({ ...ok, signOff: 'lead' }, { teams: TEAM_KEYS }), /Pick the lead/);
+});
+
