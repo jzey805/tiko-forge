@@ -127,6 +127,8 @@ function publicTicket(t, viewerId) {
     approverName: t.approver?.displayName || null,
     viewerIsApprover: !!viewerId && viewerId === t.approver?.accountId,
     nowWith: nowWith(t),
+    rush: F.isRush(t),
+    rushMarked: !!t.rush,
     reporterName: t.reporterName,
     contractCheck: t.contractCheck || null,
     isContract: t.triage?.team === 'legal' || C.looksLikeContract(t.text),
@@ -140,6 +142,11 @@ resolver.define('triageNow', wrap(async (req) => publicTicket(await F.triageIssu
 resolver.define('markFixed', wrap(async (req) => {
   const name = await displayName(req.context.accountId);
   return publicTicket(await F.markFixed(deps('app'), issueKeyFrom(req), { name }), req.context.accountId);
+}));
+
+resolver.define('setRush', wrap(async (req) => {
+  const name = await displayName(req.context.accountId);
+  return publicTicket(await F.setRush(deps('app'), issueKeyFrom(req), { on: req.payload?.on !== false, name }), req.context.accountId);
 }));
 
 resolver.define('markStepDone', wrap(async (req) => {
@@ -177,7 +184,7 @@ resolver.define('getDashboard', wrap(async () => {
   const tickets = await store.listTickets();
   tickets.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   const settings = { ...F.DEFAULT_SETTINGS, ...((await store.getSettings()) || {}) };
-  return { metrics: F.metrics(tickets, { now: new Date(), stepHours: settings.stepHours }), tickets: tickets.slice(0, 200).map((t) => publicTicket(t)), settings };
+  return { metrics: F.metrics(tickets, { now: new Date(), stepHours: settings.stepHours, rushHours: settings.rushHours }), tickets: tickets.slice(0, 200).map((t) => publicTicket(t)), settings };
 }));
 
 resolver.define('getSetup', wrap(async () => {
@@ -230,6 +237,7 @@ resolver.define('saveSettings', wrap(async (req) => {
     reminderHours: Math.max(0, Math.min(168, Number(p.reminderHours ?? current.reminderHours) || 0)),
     maxReminders: Math.max(0, Math.min(5, Number(p.maxReminders ?? current.maxReminders) || 0)),
     stepHours: Math.max(1, Math.min(336, Number(p.stepHours ?? current.stepHours) || 24)),
+    rushHours: Math.max(1, Math.min(336, Number(p.rushHours ?? current.rushHours) || 4)),
     aiEnabled: p.aiEnabled ?? current.aiEnabled ?? false,
     contractChecks: Array.isArray(p.contractChecks) ? p.contractChecks.map((c) => String(c).trim()).filter(Boolean).slice(0, 30) : current.contractChecks,
     translateTo: Array.isArray(p.translateTo) ? p.translateTo.map((c) => String(c).trim()).filter(Boolean).slice(0, 4) : current.translateTo,

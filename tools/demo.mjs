@@ -110,10 +110,11 @@ await F.requesterAnswer(deps, locked, { actorId: 'requester', fixed: false, note
 const after = F.metrics(await deps.store.listTickets());
 console.log(`  the requester says "not yet": back to IT. Dashboard: closed by AI agents ${after.agentClosed}, sent back ${after.agentSentBack}.\n`);
 
-// 6. A team's own process: each step handed to whoever's turn it is, a stuck step nudged, the lead signs off.
+// 6. A team's own process: each step handed to whoever's turn it is, a stuck step nudged, then the client
+// moves the meeting up and someone makes it a rush: the next person hears it's coming before it reaches them.
 settings.playbooks = [normalizeProcess({ ...TEMPLATES.campaign, lead: { accountId: 'lead', displayName: 'Rae (lead)' } }, { teams: Object.keys(TEAMS), people: { lead: 'Rae (lead)' } })];
 const pitch = `XL-${n++}`;
-issues[pitch] = { summary: 'Pitch for the Northwind spring campaign, client meeting on Thursday' };
+issues[pitch] = { summary: 'Pitch for the Northwind spring campaign' };
 said.length = 0;
 let p = await F.triageIssue(deps, pitch);
 console.log(`A team's own process ("${p.playbookLabel}", written in Settings): "${issues[pitch].summary}"`);
@@ -122,7 +123,9 @@ await F.requesterStepDone(deps, pitch, 's1', { actorId: 'requester' });
 await F.markStepDone(deps, pitch, 's2', { name: people.general });
 clock = new Date(clock.getTime() + 25 * 3600000); // "Budget agreed" sits for a day
 await F.runReminders(deps);
-clock = new Date(clock.getTime() + 24 * 3600000); // and another
+said.push(`${pitch}|  (the client moves the meeting to tomorrow; Rae presses "Make it a rush" in the Tiko panel)`);
+await F.setRush(deps, pitch, { on: true, name: 'Rae (lead)' });
+clock = new Date(clock.getTime() + 5 * 3600000); // a rush waits 4 hours, not 24
 await F.runReminders(deps);
 await F.markStepDone(deps, pitch, 's3', { name: people.finance });
 await F.requesterStepDone(deps, pitch, 's4', { actorId: 'requester' });

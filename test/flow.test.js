@@ -485,3 +485,46 @@ test('requests saved by early builds are read under the current stage and event 
   assert.equal(upgradeTicket({ stage: 'not_repair', history: [] }).stage, 'not_request');
   assert.equal(upgradeTicket(null), null);
 });
+
+test('rush lane: made a rush mid-way, the next person hears it is coming, and a waiting step is nudged after 4h, not 24h', async () => {
+  const { deps, log, settings, advance } = fakeDeps({ issues: { 'XL-54': { summary: 'Pitch for the Acme spring campaign' } } });
+  settings.technicians.finance = { accountId: 'fin-1', displayName: 'Kim (Finance)' };
+  settings.playbooks = [normalizeProcess({ ...TEMPLATES.campaign, lead: { accountId: 'boss', displayName: 'Rae' } }, { teams: TEAM_KEYS, people: { boss: 'Rae' } })];
+  let t = await F.triageIssue(deps, 'XL-54');
+  assert.equal(F.isRush(t), false, 'a routine pitch is not a rush');
+  assert.ok(!log.some((l) => l[0] === 'mention' && /heads-up/.test(l[3])), 'no heads-up outside the rush lane');
+
+  t = await F.setRush(deps, 'XL-54', { on: true, name: 'Ana' });
+  assert.equal(F.isRush(t), true);
+  assert.ok(log.some((l) => l[0] === 'labels' && l[2] === 'tiko-rush'));
+  assert.ok(log.some((l) => l[0] === 'public' && /^Rush — XL-54: your turn — "Kick-off/.test(l[2])), 'the requester, whose step it is, hears it is a rush');
+  assert.ok(log.some((l) => l[0] === 'mention' && l[2] === 'desk-1' && /Rush, heads-up: "Three ideas" comes to you next/.test(l[3])));
+
+  await F.requesterStepDone(deps, 'XL-54', 's1', { actorId: 'emp-1' });
+  assert.ok(log.some((l) => l[0] === 'mention' && l[2] === 'desk-1' && /^Rush — Your turn: "Three ideas"/.test(l[3])));
+  assert.ok(log.some((l) => l[0] === 'mention' && l[2] === 'fin-1' && /heads-up: "Budget agreed"/.test(l[3])), 'finance hears before it reaches them');
+  assert.equal(log.filter((l) => l[0] === 'mention' && l[2] === 'desk-1' && /heads-up/.test(l[3])).length, 1, 'one heads-up per step');
+
+  advance(3);
+  assert.deepEqual((await F.runReminders(deps)).nudgedSteps, [], 'under the 4h rush wait');
+  advance(2);
+  assert.deepEqual((await F.runReminders(deps)).nudgedSteps, ['XL-54: Three ideas']);
+  assert.ok(log.some((l) => l[0] === 'mention' && /^Rush: "Three ideas" has been waiting 5h/.test(l[3])));
+  const m = F.metrics(await deps.store.listTickets(), { now: deps.now(), stepHours: 24, rushHours: 4 });
+  assert.deepEqual(m.stuck.map((x) => [x.key, x.step, x.rush]), [['XL-54', 'Three ideas', true]]);
+});
+
+test('urgent requests are in the rush lane from the start; a closed request cannot be rushed', async () => {
+  const { deps, log, settings } = fakeDeps({ issues: { 'XL-55': { summary: 'Urgent: pitch for the Acme campaign, client meeting today' } } });
+  settings.technicians.finance = { accountId: 'fin-1', displayName: 'Kim (Finance)' };
+  settings.playbooks = [normalizeProcess({ ...TEMPLATES.campaign, steps: TEMPLATES.campaign.steps.slice(1), lead: { accountId: 'boss' } }, { teams: TEAM_KEYS, people: { boss: 'Rae' } })];
+  const t = await F.triageIssue(deps, 'XL-55');
+  assert.equal(t.triage.urgency, 'urgent');
+  assert.ok(log.some((l) => l[0] === 'mention' && l[2] === 'desk-1' && /^Rush — Your turn: "Three ideas"/.test(l[3])));
+  assert.ok(log.some((l) => l[0] === 'mention' && l[2] === 'fin-1' && /heads-up: "Budget agreed"/.test(l[3])));
+  const { deps: d2 } = fakeDeps({ issues: { 'XL-56': { summary: 'My payslip is missing overtime' } } });
+  await F.triageIssue(d2, 'XL-56');
+  await F.markFixed(d2, 'XL-56', { name: 'Ana' });
+  await F.requesterAnswer(d2, 'XL-56', { actorId: 'emp-1', fixed: true });
+  await assert.rejects(() => F.setRush(d2, 'XL-56', {}), /nothing left to rush/);
+});

@@ -41,6 +41,7 @@ export const DEFAULT_SETTINGS = {
   reminderHours: 24,
   maxReminders: 2,
   stepHours: 24, // how long a step can wait before Tiko nudges whoever has it
+  rushHours: 4, // the same for a rush: an urgent request, or one someone made a rush
   playbooks: [], // the team's own processes (Settings)
   contractChecks: null, // null = the built-in checks in contract.js
   translateTo: null, // null = English and Chinese
@@ -312,6 +313,26 @@ async function closeIfAllConfirmed(deps, ticket) {
 // A step's turn has come. Whoever has it is told in Jira (an @mention, and the request is assigned to
 // them), so nobody has to ask "is it my turn?" or "where is it?". A step that belongs to the person who
 // asked is told to them on the portal instead.
+// The rush lane: urgent requests, and any request someone marks as a rush (like a late passenger's sticker).
+export function isRush(t) {
+  return !!t?.rush || ['urgent', 'emergency'].includes(t?.triage?.urgency);
+}
+
+function nextWaiting(ticket, step) {
+  return ticket.steps.slice(ticket.steps.indexOf(step) + 1).find((x) => x.status === 'waiting') || null;
+}
+
+// Rush lane: tell the owner of the step after `step` that it's coming, unless it's the same person or the requester.
+async function headsUp(deps, ticket, step) {
+  if (!ticket.ordered || !isRush(ticket)) return;
+  const next = nextWaiting(ticket, step);
+  const id = next?.owner !== 'requester' ? next?.assignee?.accountId : null;
+  if (!id || id === step.assignee?.accountId || next.headsUpAt) return;
+  next.headsUpAt = deps.now().toISOString();
+  ticket.history.push(event(deps, 'heads_up', 'tiko', `${next.title} → ${next.assignee.displayName || 'next owner'}`));
+  await notify(deps, ticket.key, M.comingUp({ step: next, current: step }), [id]);
+}
+
 async function handOff(deps, ticket, step, prev, prevBy) {
   const now = deps.now().toISOString();
   step.status = 'open';
@@ -319,14 +340,38 @@ async function handOff(deps, ticket, step, prev, prevBy) {
   const who = step.assignee?.displayName || M.teamLabel(step.team);
   ticket.history.push(event(deps, 'handed_off', 'tiko', `${step.title} → ${who}`));
   if (step.owner === 'requester') {
-    await safe(() => deps.jira.publicComment(ticket.key, M.yourTurnRequester({ key: ticket.key, step, prev, prevBy, language: ticket.triage.language })));
+    await safe(() => deps.jira.publicComment(ticket.key, M.yourTurnRequester({ key: ticket.key, step, prev, prevBy, language: ticket.triage.language, rush: isRush(ticket) })));
+    await headsUp(deps, ticket, step);
     return;
   }
   if (step.assignee?.accountId) {
     ticket.technician = step.assignee;
     await safe(() => deps.jira.assign(ticket.key, step.assignee.accountId));
   }
-  await notify(deps, ticket.key, M.yourTurn({ step, prev, prevBy }), [step.assignee?.accountId]);
+  await notify(deps, ticket.key, M.yourTurn({ step, prev, prevBy, rush: isRush(ticket) }), [step.assignee?.accountId]);
+  await headsUp(deps, ticket, step);
+}
+
+// Someone puts a request in the rush lane after it started: whoever has a step now is told, the next person
+// gets a heads-up, and from now on Tiko nudges after rushHours instead of stepHours.
+export async function setRush(deps, issueKey, { on = true, name = null } = {}) {
+  const ticket = requireTicket(await deps.store.getTicket(issueKey), issueKey);
+  if (!OPEN_STAGES.includes(ticket.stage)) throw new FlowError(`${issueKey} is "${STAGES[ticket.stage]}", so there's nothing left to rush.`);
+  const settings = await settingsOf(deps);
+  ticket.rush = !!on;
+  ticket.history.push(event(deps, on ? 'rush_on' : 'rush_off', name || 'someone'));
+  if (on) {
+    await safe(() => deps.jira.addLabels(issueKey, ['tiko-rush']));
+    const hours = Number(settings.rushHours) || 4;
+    for (const st of (ticket.steps || []).filter((x) => x.status === 'open')) {
+      if (st.owner === 'requester') await safe(() => deps.jira.publicComment(issueKey, M.yourTurnRequester({ key: issueKey, step: st, language: ticket.triage.language, rush: true })));
+      else await notify(deps, issueKey, M.rushNow({ step: st, hours, by: name }), [st.assignee?.accountId]);
+      await headsUp(deps, ticket, st);
+    }
+    if (!ticket.steps && ticket.technician?.accountId) await notify(deps, issueKey, M.rushNow({ step: { title: ticket.triage.category || 'This request' }, hours, by: name }), [ticket.technician.accountId]);
+  }
+  await deps.store.saveTicket(ticket);
+  return ticket;
 }
 
 // Someone marks their step done. If the person who asked decides, they're asked to confirm it; if a lead
@@ -540,11 +585,14 @@ export async function runReminders(deps, { force = false } = {}) {
   const tickets = await deps.store.listTickets();
   const now = deps.now().getTime();
   const waitMs = Math.max(0, Number(settings.reminderHours) || 24) * 3600 * 1000;
-  const stepMs = Math.max(1, Number(settings.stepHours) || 24) * 3600 * 1000;
+  const normalMs = Math.max(1, Number(settings.stepHours) || 24) * 3600 * 1000;
+  const rushMs = Math.max(1, Number(settings.rushHours) || 4) * 3600 * 1000;
   const done = { reminded: [], closed: [], nudgedSteps: [] };
   for (const t of tickets) {
     if (t.steps && OPEN_STAGES.includes(t.stage)) {
       let touched = false;
+      const rush = isRush(t);
+      const stepMs = rush ? rushMs : normalMs;
       for (const st of t.steps) {
         if (st.status !== 'open') continue;
         const opened = new Date(st.openedAt || t.createdAt).getTime();
@@ -556,7 +604,7 @@ export async function runReminders(deps, { force = false } = {}) {
         const escalate = st.nudges >= 2 && settings.managerAccountId;
         t.history.push(event(deps, 'step_nudged', 'tiko', `${st.title} · waiting ${hours}h${escalate ? ' · lead told' : ''}`));
         if (st.owner === 'requester') await safe(() => deps.jira.publicComment(t.key, M.requesterStepReminder({ key: t.key, step: st, language: t.triage.language })));
-        else await notify(deps, t.key, M.stepWaiting({ step: st, hours, escalated: !!escalate }), [st.assignee?.accountId, escalate ? settings.managerAccountId : null]);
+        else await notify(deps, t.key, M.stepWaiting({ step: st, hours, escalated: !!escalate, rush }), [st.assignee?.accountId, escalate ? settings.managerAccountId : null]);
         done.nudgedSteps.push(`${t.key}: ${st.title}`);
         touched = true;
       }
@@ -621,7 +669,7 @@ function hoursBetween(a, b) {
 
 // The numbers a service desk lead actually needs: how many "done" requests were really done.
 // `now` and `stepHours` add where things are stuck right now (steps waiting longer than stepHours).
-export function metrics(tickets, { now = null, stepHours = 24 } = {}) {
+export function metrics(tickets, { now = null, stepHours = 24, rushHours = 4 } = {}) {
   const requests = tickets.filter((t) => t.stage !== 'not_request');
   const techSaidFixed = requests.filter((t) => t.history.some((h) => h.type === 'technician_fixed' || h.type === 'closed_in_jira') || (t.steps && !t.steps.some(pending)) || (t.steps && t.stage === 'verified'));
   const verified = requests.filter((t) => t.stage === 'verified');
@@ -652,7 +700,8 @@ export function metrics(tickets, { now = null, stepHours = 24 } = {}) {
       for (const st of t.steps || []) {
         if (st.status !== 'open') continue;
         const hours = (at - new Date(st.openedAt || t.createdAt).getTime()) / 3600000;
-        if (hours >= (Number(stepHours) || 24)) stuck.push({ key: t.key, step: st.title, who: st.assignee?.displayName || M.teamLabel(st.team), hours: Math.round(hours), nudges: st.nudges || 0 });
+        const rush = isRush(t);
+        if (hours >= (rush ? Number(rushHours) || 4 : Number(stepHours) || 24)) stuck.push({ key: t.key, step: st.title, who: st.assignee?.displayName || M.teamLabel(st.team), hours: Math.round(hours), nudges: st.nudges || 0, rush });
       }
     }
     stuck.sort((a, b) => b.hours - a.hours);

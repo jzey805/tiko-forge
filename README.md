@@ -7,6 +7,7 @@ A team writes its process down once. Someone says what they need in one sentence
 - **One sentence starts the team's own process.** "Pitch for the Northwind spring campaign" becomes kick-off → three ideas → budget → proposal → sign-off, each with an owner. Teams write the steps in a form, not in a workflow editor.
 - **Every step knows whose turn it is.** When a step is done, Tiko assigns the next person and @mentions them. A requester's own step shows up on the portal with an **I've done this** button.
 - **Stuck steps get a nudge, not a chat thread.** After 24 hours (you choose) the owner is reminded; from the second time, the service desk lead too.
+- **A rush lane.** Urgent requests, or any request someone marks **Make it a rush**, tell the next person it's coming before it reaches them, and a waiting step is nudged after 4 hours instead of 24. Like a late passenger's rush tag: every next desk knows, and nobody has to phone ahead.
 - **Nobody skips the line, AI included.** A workflow validator Tiko ships makes Jira refuse an early close by a person, an automation rule, a bot or an AI agent such as Request Resolver.
 
 **What Jira already does, and what Tiko adds.** Workflows and Automation can assign and comment on a transition, and a scheduled rule can chase old issues. Tiko is the part teams would otherwise build rule by rule, plus what rules can't do:
@@ -18,6 +19,7 @@ A team writes its process down once. Someone says what they need in one sentence
 | The requester's own steps | Done in chat or by email, invisible to Jira | On the portal, with a button, in order |
 | Whose turn | One rule per transition | Built in: each Done hands to the next step's owner with an @mention |
 | A stuck step | A scheduled JQL rule per project | Per step: the owner, then the lead, and a "Stuck now" list |
+| Something becomes urgent half-way | Someone phones or messages each next person | **Make it a rush**: the person with the step now and the one after it are told, and nudges come sooner |
 | Who can finish it | Anyone with the Done transition, bots and AI agents too | Only the person who decides; Jira refuses everyone else |
 | What the lead sees | Issues resolved | Hand-offs nobody had to ask for, stuck steps, closes the requester confirmed, closes by AI agents and bots |
 
@@ -65,7 +67,7 @@ Employees say what they need in one sentence: on the portal, by email, or to the
 
 - Testing guide for judges: [docs/JUDGES.md](docs/JUDGES.md)
 - MCP skill: [skill.md](skill.md)
-- Lifecycle logic: `src/lib/flow.js` (pure, 55 tests: `npm test`)
-- Check it in one minute without installing: `npm install && npm run demo` runs the 18 examples, a requester saying "not yet", a playbook, an AI agent trying to close a request early, a team's own process handed from step to step with a stuck step nudged, and routing on 200 labelled requests the rules were not written from
+- Lifecycle logic: `src/lib/flow.js` (pure, 57 tests: `npm test`)
+- Check it in one minute without installing: `npm install && npm run demo` runs the 18 examples, a requester saying "not yet", a playbook, an AI agent trying to close a request early, a team's own process handed from step to step with a stuck step nudged and then made a rush, and routing on 200 labelled requests the rules were not written from
 - Routing on requests it has never seen: 69 of 100 to the right team, 16 to the desk for a person, 15 to the wrong team ([docs/CLAIMS.md](docs/CLAIMS.md), `node tools/routing.mjs --misses`)
 - Data is stored only in Forge KVS and Jira (Runs on Atlassian). All demo data is synthetic (Maple & Co. is a fictional company).

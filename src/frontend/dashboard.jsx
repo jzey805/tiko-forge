@@ -1,7 +1,7 @@
 // Service desk lead view: "marked done" vs "confirmed done", every request, examples, and setup.
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
-  Box, Stack, Inline, Text, Heading, Button, SectionMessage, Spinner, Tabs, TabList, Tab, TabPanel, DynamicTable, Select, UserPicker, Textfield, TextArea, Label, Toggle, DonutChart, BarChart, Link, EmptyState, xcss, useProductContext,
+  Box, Stack, Inline, Text, Lozenge, Heading, Button, SectionMessage, Spinner, Tabs, TabList, Tab, TabPanel, DynamicTable, Select, UserPicker, Textfield, TextArea, Label, Toggle, DonutChart, BarChart, Link, EmptyState, xcss, useProductContext,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { UrgencyLozenge, StageLozenge, when } from './shared.jsx';
@@ -39,7 +39,7 @@ function StuckTable({ stuck, siteUrl }) {
     key: `st-${i}`,
     cells: [
       { key: 'k', content: siteUrl ? <Link href={`${siteUrl}/browse/${x.key}`}>{x.key}</Link> : x.key },
-      { key: 's', content: x.step },
+      { key: 's', content: x.rush ? <Inline space="space.050" alignBlock="center"><Lozenge appearance="removed">Rush</Lozenge><Text>{x.step}</Text></Inline> : x.step },
       { key: 'w', content: x.who },
       { key: 'h', content: x.hours >= 48 ? `${Math.round(x.hours / 24)} days` : `${x.hours}h` },
       { key: 'n', content: x.nudges ? `${x.nudges}×` : '—' },
@@ -281,6 +281,7 @@ function Settings({ onSaved }) {
         reminderHours: s.reminderHours,
         maxReminders: s.maxReminders,
         stepHours: s.stepHours || 24,
+        rushHours: s.rushHours || 4,
         aiEnabled: s.aiEnabled === true,
         contractChecks: (s.contractChecks?.length ? s.contractChecks : r.data.defaultChecks || []).join('\n'),
         translateTo: (s.translateTo?.length ? s.translateTo : r.data.defaultLanguages || []).join(', '),
@@ -349,6 +350,8 @@ function Settings({ onSaved }) {
         <Textfield id="max" type="number" value={String(form.maxReminders)} onChange={(e) => setForm({ ...form, maxReminders: e.target.value })} />
         <Label labelFor="stephours">Hours a step can wait before Tiko nudges whoever has it (the second nudge also tells the lead)</Label>
         <Textfield id="stephours" type="number" value={String(form.stepHours)} onChange={(e) => setForm({ ...form, stepHours: e.target.value })} />
+        <Label labelFor="rushhours">Hours a rush step can wait: urgent requests, and any request someone marks "Make it a rush"</Label>
+        <Textfield id="rushhours" type="number" value={String(form.rushHours)} onChange={(e) => setForm({ ...form, rushHours: e.target.value })} />
         <Inline space="space.100" alignBlock="center">
           <Toggle id="ai" isChecked={form.aiEnabled} onChange={() => setForm({ ...form, aiEnabled: !form.aiEnabled })} />
           <Label labelFor="ai">Use Forge LLM for triage (off = keyword rules only)</Label>

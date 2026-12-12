@@ -145,15 +145,27 @@ export function stepProgress({ key, step, by, next = null, language }) {
 }
 
 // Internal note that @mentions whoever has the step now.
-export function yourTurn({ step, prev = null, prevBy = null }) {
+export function yourTurn({ step, prev = null, prevBy = null, rush = false }) {
   const before = prev ? ` "${prev.title}" is done${prevBy ? ` (${prevBy})` : ''}.` : '';
-  if (step.signoff) return `Your turn to sign this off.${before} Every step is done: press "Sign off" in the Tiko panel when you're happy, or send a step back.`;
-  return `Your turn: "${step.title}".${before} Press Done in the Tiko panel when it's finished, and Tiko passes it on.`;
+  const r = rush ? 'Rush — ' : '';
+  if (step.signoff) return `${r}Your turn to sign this off.${before} Every step is done: press "Sign off" in the Tiko panel when you're happy, or send a step back.`;
+  return `${r}Your turn: "${step.title}".${before} Press Done in the Tiko panel when it's finished, and Tiko passes it on.`;
+}
+
+// Rush lane: the person after the current step hears it's coming before it arrives, so nobody has to phone ahead.
+export function comingUp({ step, current }) {
+  return `Rush, heads-up: "${step.title}" comes to you next, right after "${current.title}". Nothing to do yet; Tiko tells you the moment it's yours.`;
+}
+
+// A request made a rush after it started: whoever has a step now is told, with the shorter wait.
+export function rushNow({ step, hours, by }) {
+  return `Rush${by ? `, from ${by}` : ''}: "${step.title}" is with you, and this request is now a rush. Tiko nudges after ${hours}h instead of the usual wait.`;
 }
 
 // Public: a step that belongs to the person who asked.
-export function yourTurnRequester({ key, step, prev = null, prevBy = null, language }) {
+export function yourTurnRequester({ key, step, prev = null, prevBy = null, language, rush = false }) {
   const l = lang(language);
+  if (rush) return l === 'zh' ? `【加急】${yourTurnRequester({ key, step, prev, prevBy, language })}` : `Rush — ${yourTurnRequester({ key, step, prev, prevBy, language })}`;
   if (l === 'zh') return `${key}：轮到您了——「${step.zh || step.title}」。${prev ? `「${prev.zh || prev.title}」已经完成${prevBy ? `（${prevBy}）` : ''}。` : ''}做好后，在服务门户点「我做好了」，我会交给下一步。\n${SIGN.zh}`;
   return `${key}: your turn — "${step.title}".${prev ? ` "${prev.title}" is done${prevBy ? ` (${prevBy})` : ''}.` : ''} When it's finished, press "I've done this" on the portal and I'll pass it on.\n${SIGN.en}`;
 }
@@ -164,8 +176,8 @@ export function requesterStepReminder({ key, step, language }) {
 }
 
 // Internal: a step has waited longer than the team said it should.
-export function stepWaiting({ step, hours, escalated = false }) {
-  return `"${step.title}" has been waiting ${hours}h. It's with you: press Done in the Tiko panel when it's finished, or "I need help".${escalated ? ' The service desk lead has been told too.' : ''}`;
+export function stepWaiting({ step, hours, escalated = false, rush = false }) {
+  return `${rush ? 'Rush: ' : ''}"${step.title}" has been waiting ${hours}h. It's with you: press Done in the Tiko panel when it's finished, or "I need help".${escalated ? ' The service desk lead has been told too.' : ''}`;
 }
 
 export function stepReopened({ key, step, language }) {

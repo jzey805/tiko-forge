@@ -71,7 +71,7 @@ function ContractCheck({ ticket, busy, call }) {
 
 const TEAM_TEXT = { it: 'IT', hr: 'People / HR', finance: 'Finance', legal: 'Legal', facilities: 'Facilities', general: 'General' };
 
-function StepChecklist({ ticket, busy, onDone }) {
+function StepChecklist({ ticket, busy, onDone, onRush }) {
   const lead = ticket.signOff === 'lead';
   const head = { cells: ['Step', 'Who', 'Status', ''].map((c) => ({ key: c || 'act', content: c })) };
   const rows = ticket.steps.map((st) => ({
@@ -86,7 +86,12 @@ function StepChecklist({ ticket, busy, onDone }) {
   const finished = ticket.steps.filter((x) => x.status === 'confirmed').length;
   return (
     <Stack space="space.100">
-      <Heading size="xsmall">{`${ticket.playbookLabel} · ${finished} of ${ticket.steps.length} ${lead ? 'done' : 'confirmed by the requester'}`}</Heading>
+      <Inline space="space.100" alignBlock="center" shouldWrap>
+        <Heading size="xsmall">{`${ticket.playbookLabel} · ${finished} of ${ticket.steps.length} ${lead ? 'done' : 'confirmed by the requester'}`}</Heading>
+        {ticket.rush && <Lozenge appearance="removed" isBold>Rush</Lozenge>}
+        {!ticket.rush && ['dispatched', 'needs_help', 'reopened'].includes(ticket.stage) && <Button isDisabled={busy} onClick={onRush}>Make it a rush</Button>}
+      </Inline>
+      {ticket.rush && <Text>Rush lane: each next person hears it's coming before it reaches them, and a waiting step is nudged sooner.</Text>}
       <Text>{`Now with: ${ticket.nowWith || '—'}`}</Text>
       <Text>
         {ticket.ordered ? 'In order: when a step is done, Tiko tells the next person it is their turn, so nobody has to ask where it is. ' : 'Each team marks only its own step done. '}
@@ -156,7 +161,7 @@ function App() {
       </Box>
 
       {(ticket.isContract || ticket.contractCheck) && <ContractCheck ticket={ticket} busy={busy} call={call} />}
-      {ticket.steps && <StepChecklist ticket={ticket} busy={busy} onDone={(stepId) => call('markStepDone', { stepId })} />}
+      {ticket.steps && <StepChecklist ticket={ticket} busy={busy} onDone={(stepId) => call('markStepDone', { stepId })} onRush={() => call('setRush', { on: true })} />}
       {open && !helpOpen && (
         <Inline space="space.100">
           <Button appearance="primary" isDisabled={busy} onClick={() => call('markFixed')}>Done</Button>
