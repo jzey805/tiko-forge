@@ -1,17 +1,23 @@
-# Tiko: repeated work, one pipeline, closed only when you confirm
+# Tiko: AI says it's resolved. The person who asked decides.
 
 [![test](https://github.com/jzey805/tiko-forge/actions/workflows/test.yml/badge.svg)](https://github.com/jzey805/tiko-forge/actions/workflows/test.yml)
 
-Tiko turns the work every team repeats in Jira Service Management into one pipeline, with one rule: only the person who asked can close it.
+AI agents now resolve Jira Service Management requests on their own. Tiko makes Jira refuse to close one until the person who asked says it worked, and shows how many AI closes really were.
+
+- **Jira itself refuses an early close**, from a person, an automation rule, a bot or an AI agent, through a workflow validator Tiko ships.
+- **The person who asked decides**: *Yes, it's sorted* closes it, *Not yet* sends it straight back.
+- **The lead sees the confirmed rate**, for example "AI agents and bots closed 12; the people who asked confirmed 8 and sent 4 back."
 
 **Install link and a 12-minute testing guide:** [docs/JUDGES.md](docs/JUDGES.md) · **Every claim and its evidence:** [docs/CLAIMS.md](docs/CLAIMS.md) · Forge app for Jira Service Management, Rovo agent and MCP tools · Codegeist 2026, Apps for Business Teams
 
 ![Jira refuses an early close](docs/img/jira-refuses-early-close.png)
-*With Tiko's workflow validator on, Jira itself refuses to close a request until the person who asked confirms it, for a person, an automation rule, a bot or an AI agent.*
+*A real Jira site with Tiko's validator on: the close is refused until the person who asked confirms it. The same happens through the REST API, which is how agents and bots close requests.*
 
-| A playbook splits one sentence into steps | The requester confirms each step | Rovo checks a contract against the legal team's list |
+| Also for business teams: a playbook splits one sentence into steps | The requester confirms each step | Rovo checks a contract against the legal team's list |
 |---|---|---|
 | ![Playbook steps](docs/img/playbook-steps.png) | ![Portal confirmation](docs/img/portal-confirm-steps.png) | ![Contract check](docs/img/contract-check.png) |
+
+**Why now:** Atlassian's Request Resolver went GA in April 2026; in autonomous mode "Rovo takes the lead on resolving all incoming requests" ([Atlassian](https://community.atlassian.com/forums/discussion/3214779/request-resolver-is-now-ga)). Users report agents that "always said it did it, but never does it" ([Atlassian Community](https://community.atlassian.com/forums/discussion/3215367)). **Agents shouldn't grade their own homework.**
 
 **Build with context:** Tiko gives every team in Jira Service Management the context their requests are missing: whether the person who asked says it's actually done.
 

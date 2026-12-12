@@ -67,17 +67,17 @@ function Overview({ data, reload }) {
         <Text>
           Teams marked {m.technicianSaidFixed} requests done, and requesters confirmed {m.doneThenConfirmed ?? m.verifiedByResident} of them.
           {m.reopened ? ` ${m.reopened} came back after a "done".` : ''}
-          {m.agentClosed ? ` AI agents closed ${m.agentClosed}: requesters confirmed ${m.agentConfirmed}, sent back ${m.agentSentBack}.` : ''}
+          {m.agentClosed ? ` AI agents and bots closed ${m.agentClosed}: the people who asked confirmed ${m.agentConfirmed} and sent ${m.agentSentBack} back.` : ''}
         </Text>
       </SectionMessage>
       <Inline space="space.200" shouldWrap>
+        <Stat label="Closed by AI agents and bots" value={m.agentClosed || 0} sub={m.agentClosed ? `${m.agentConfirmed} confirmed · ${m.agentSentBack} sent back` : 'none yet'} strong />
         <Stat label="Raised" value={m.reported} sub={m.emergencies ? `${m.emergencies} emergency` : null} />
         <Stat label="Open now" value={m.open} />
         <Stat label="Marked done by teams" value={m.technicianSaidFixed} />
         <Stat label="Confirmed by requesters" value={m.verifiedByResident} sub={m.verifiedRate != null ? `${m.doneThenConfirmed} of ${m.technicianSaidFixed} "done" (${m.verifiedRate}%)` : null} strong />
         <Stat label="Sent back by requesters" value={m.reopened} sub={m.firstTimeFixRate != null ? `${m.firstTimeFixRate}% done first time` : null} />
         <Stat label="Closed, never confirmed" value={m.closedUnconfirmed} sub={m.waitingForResident ? `${m.waitingForResident} waiting now` : null} />
-        <Stat label="Closed by AI agents" value={m.agentClosed || 0} sub={m.agentClosed ? `${m.agentConfirmed} confirmed · ${m.agentSentBack} sent back` : 'none yet'} />
       </Inline>
       <Stack space="space.200">
         {stageData.length > 0 && (
@@ -257,7 +257,7 @@ function App() {
     <Stack space="space.200">
       <Inline spread="space-between" alignBlock="center">
         <Stack space="space.050">
-          <Text>Say it once. Tiko routes it to the right team, and it's only closed when the person who asked says it's done.</Text>
+          <Text>Agents shouldn't grade their own homework. A request closes only when the person who asked says it worked, whoever said it was done.</Text>
         </Stack>
         <Button appearance="subtle" onClick={load}>Refresh</Button>
       </Inline>

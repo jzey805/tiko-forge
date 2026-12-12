@@ -1,6 +1,8 @@
 # Tiko: testing guide for judges
 
-**What it is:** employees say what they need in one sentence (the rules read English and Chinese best). Tiko works out the team (IT, People/HR, Finance, Legal, Facilities), the kind of request and the urgency, then assigns it. The assignee gets two buttons: **Done** and **Need help**. **The request does not close when the assignee taps Done.** Tiko asks the person who raised it first. "Yes" closes it. "Not yet" sends it straight back and counts the attempt.
+**The point:** AI agents now resolve requests on their own. With Tiko, Jira refuses to close a request until the person who asked says it worked, whoever tries to close it (a person, a rule, a bot or an AI agent), and the Overview shows how many closes were really confirmed. Section 6c shows the refusal; step 3.6 turns it on.
+
+**What it does:** employees say what they need in one sentence (the rules read English and Chinese best). Tiko works out the team (IT, People/HR, Finance, Legal, Facilities), the kind of request and the urgency, then assigns it. The assignee gets two buttons: **Done** and **Need help**. **The request does not close when the assignee taps Done.** Tiko asks the person who raised it first. "Yes" closes it. "Not yet" sends it straight back and counts the attempt.
 
 **Needs:** an Atlassian Cloud site with **Jira Service Management** and **Rovo enabled**, and you as **site admin**. The Rovo agent and MCP tools need Rovo. Everything else (triage, buttons, portal confirmation, dashboard) works without it.
 **Time:** about 12 minutes. All data is synthetic: *Maple & Co.* is a fictional company.
@@ -74,7 +76,7 @@ The checks a legal team runs on every contract are written down once: **Apps →
 
 ## 6c. Someone closes it before the requester confirms (1 min)
 - **With the validator from step 3.6:** open any request Tiko tracks and move it to **Done** from the status menu. Jira refuses: *"Only the person who asked can close this request. Press Done in the Tiko panel and Tiko will ask them; it closes when they confirm."* The same happens through the REST API, so an automation rule, a bot or an AI agent can't close it either. When the requester presses **Yes, it's sorted**, Tiko opens the way for that one close and shuts it again. Requests Tiko doesn't track are not affected.
-- **Without the validator:** the close goes through, and Tiko moves it back to waiting within seconds, labels it `tiko-agent-closed` (an app account) or `tiko-closed-early` (a person), and asks the requester. The Overview counts **Closed by AI agents · confirmed · sent back**.
+- **Without the validator:** the close goes through, and Tiko moves it back to waiting within seconds, labels it `tiko-agent-closed` (an app account) or `tiko-closed-early` (a person), and asks the requester. The Overview counts a person's early close under *sent back* and an app account's under **Closed by AI agents and bots · confirmed · sent back**.
 
 If the requester closes it themselves (without the validator), that counts as their confirmation.
 

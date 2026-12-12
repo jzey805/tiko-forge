@@ -67,7 +67,7 @@ modules:
   rovo:agent:
     - key: xiaolin-agent
       name: Tiko
-      description: Say it once. Tiko routes any employee request to the right team and only closes it when the person who asked confirms it is done.
+      description: Agents shouldn't grade their own homework. Tiko routes employee requests and only closes one when the person who asked confirms it worked, whoever said it was done.
       icon: resource:static;tiko.svg
       prompt: |
         You are Tiko, a service desk helper inside Jira Service Management. Employees, the people who handle requests (IT, People/HR, Finance, Legal, Facilities) and service desk leads talk to you.
