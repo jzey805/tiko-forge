@@ -274,7 +274,7 @@ test('AI agent closes a request: Tiko moves it back and asks the requester; "not
   assert.equal(t.closedEarly.kind, 'agent');
   assert.ok(log.some((l) => l[0] === 'transition' && l[2] === 'waiting'));
   assert.ok(log.some((l) => l[0] === 'labels' && l[2] === 'tiko-agent-closed'));
-  assert.ok(log.some((l) => l[0] === 'public' && l[2].includes('An AI agent (Password reset agent) marked XL-30 as resolved')));
+  assert.ok(log.some((l) => l[0] === 'public' && l[2].includes('Password reset agent (an app account: an AI agent, a bot or an automation rule) marked XL-30 as resolved')));
   const back = await F.residentAnswer(deps, 'XL-30', { actorId: 'emp-1', fixed: false, note: 'still locked out' });
   assert.equal(back.stage, 'reopened');
   assert.equal(back.closedEarly.sentBack, true);

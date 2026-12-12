@@ -47,7 +47,7 @@ Employees say what they need in one sentence: on the portal, by email, or to the
 
 - Testing guide for judges: [docs/JUDGES.md](docs/JUDGES.md)
 - MCP skill: [skill.md](skill.md)
-- Lifecycle logic: `src/lib/flow.js` (pure, 47 tests: `npm test`)
+- Lifecycle logic: `src/lib/flow.js` (pure, 48 tests: `npm test`)
 - Check it in one minute without installing: `npm install && npm run demo` runs the 18 examples, a requester saying "not yet", a playbook, an AI agent trying to close a request early, and routing on 200 labelled requests the rules were not written from
 - Routing on requests it has never seen: 69 of 100 to the right team, 16 to the desk for a person, 15 to the wrong team ([docs/CLAIMS.md](docs/CLAIMS.md), `node tools/routing.mjs --misses`)
 - Data is stored only in Forge KVS and Jira (Runs on Atlassian). All demo data is synthetic (Maple & Co. is a fictional company).

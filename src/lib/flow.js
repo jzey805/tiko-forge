@@ -217,12 +217,13 @@ export async function closedInJira(deps, issueKey, { actorId, actorName, actorTy
   ticket.remindersSent = 0;
   // Out of the done status, so nothing counts it as finished yet. Some workflows have no direct way
   // from done to waiting, so go through an open status first.
-  let r = await moveTo(deps, issueKey, 'waiting');
-  if (!r || r.skipped || r.error) {
-    await moveTo(deps, issueKey, 'open');
-    r = await moveTo(deps, issueKey, 'waiting');
+  // Moving out of done is what matters; a workflow with no waiting status stays in its open status.
+  const moved = (x) => !!x && !x.skipped && !x.error;
+  let movedBack = moved(await moveTo(deps, issueKey, 'waiting'));
+  if (!movedBack) {
+    movedBack = moved(await moveTo(deps, issueKey, 'open'));
+    if (movedBack) await moveTo(deps, issueKey, 'waiting');
   }
-  const movedBack = !(r && (r.skipped || r.error));
   await safe(() => deps.jira.addLabels(issueKey, [kind === 'agent' ? 'tiko-agent-closed' : 'tiko-closed-early']));
   await safe(() => deps.jira.internalComment(issueKey, M.internalClosedEarly({ closerName: actorName, kind, movedBack })));
   await safe(() => deps.jira.publicComment(issueKey, M.askAfterClose({ key: issueKey, closerName: actorName, kind, language: ticket.triage.language })));

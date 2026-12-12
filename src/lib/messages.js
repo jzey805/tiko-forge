@@ -47,16 +47,16 @@ export function askRequester({ key, assigneeName, attempt, language }) {
 export function askAfterClose({ key, closerName, kind, language }) {
   const l = lang(language);
   if (l === 'zh') {
-    const who = kind === 'agent' ? `AI 代理「${closerName || '自动化'}」` : (closerName || '负责人');
+    const who = kind === 'agent' ? `「${closerName || '一个应用'}」（应用账号：AI 代理、机器人或自动化规则）` : (closerName || '负责人');
     return `${who}把 ${key} 标成了已解决。\n真的解决了吗？您确认之前，Tiko 先不关单。\n在服务门户点「好了」或「还没好」，或者直接回复这条消息。\n${SIGN.zh}`;
   }
-  const who = kind === 'agent' ? `An AI agent (${closerName || 'automation'})` : (closerName || 'Someone on the team');
+  const who = kind === 'agent' ? `${closerName || 'An app'} (an app account: an AI agent, a bot or an automation rule)` : (closerName || 'Someone on the team');
   return `${who} marked ${key} as resolved.\nIs it actually sorted? Tiko won't count it as done until you say so.\nTap "Yes, it's sorted" or "No, not yet" on the portal, or just reply to this message.\n${SIGN.en}`;
 }
 
 export function internalClosedEarly({ closerName, kind, movedBack }) {
-  const who = kind === 'agent' ? `${closerName || 'An app'} (an AI agent, bot or automation)` : (closerName || 'Someone');
-  return `${who} closed this before the requester confirmed it. ${movedBack ? 'Tiko moved it back to waiting for the requester' : 'Tiko could not move it back in this workflow, but is asking the requester'}: it only counts as done when they say so.`;
+  const who = kind === 'agent' ? `${closerName || 'An app'} (an app account: an AI agent, a bot or an automation rule)` : (closerName || 'Someone');
+  return `${who} closed this before the requester confirmed it. ${movedBack ? 'Tiko moved it back out of Done and asked the requester' : 'Tiko could not move it back in this workflow, but is asking the requester'}: it only counts as done when they say so. Add Tiko's workflow validator to the Done transition and Jira will refuse closes like this one.`;
 }
 
 export function thanksVerified({ key, language, closed = true }) {

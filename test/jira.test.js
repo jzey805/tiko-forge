@@ -238,3 +238,26 @@ test('end to end: someone other than the requester cannot confirm, so the reques
   await assert.rejects(F.residentAnswer(deps, 'HELP-29', { actorId: 'someone-else', fixed: true }));
   assert.notEqual(cat[fake.issue('HELP-29').status], 'done');
 });
+
+test('end to end, no validator: a bot closes a request in a workflow with no waiting status; Tiko moves it out of Done and says so', async () => {
+  // Like the stock "Questions for HR" workflow: To Do -> In Progress -> Done, and Reopen back to In Progress.
+  const flow = {
+    Open: [{ id: '81', name: 'Start', to: to('In progress') }],
+    'In progress': [{ id: '121', name: 'Resolved', to: to('Done') }],
+    Done: [{ id: '131', name: 'Reopen', to: to('In progress') }],
+  };
+  const fake = fakeJira({ flow, validator: false });
+  const deps = { jira: makeJiraClient(fake.requestJira, noSleep), store: store({ technicians: {}, reminderHours: 24, maxReminders: 2 }), llmChat: null, now: () => new Date('2026-12-12T09:00:00Z') };
+  await F.triageIssue(deps, 'HELP-31');
+  fake.transition('HELP-31', '81');
+  assert.equal(fake.transition('HELP-31', '121').status, 204, 'no validator: the bot close goes through');
+  const t = await F.closedInJira(deps, 'HELP-31', { actorId: 'automation', actorName: 'Automation for Jira', actorType: 'app' });
+  assert.equal(fake.issue('HELP-31').status, 'In progress');
+  assert.equal(t.closedEarly.kind, 'agent');
+  assert.ok(fake.issue('HELP-31').labels.includes('tiko-agent-closed'));
+  const notes = fake.issue('HELP-31').comments;
+  assert.match(notes.filter((c) => !c.public).at(-1).text, /moved it back out of Done/);
+  assert.match(notes.at(-1).text, /Automation for Jira \(an app account/);
+  assert.equal(F.metrics([t]).agentClosed, 1);
+});
+
