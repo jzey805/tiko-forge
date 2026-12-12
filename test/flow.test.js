@@ -574,3 +574,21 @@ test('a confirmed request gets the label tiko-confirmed, so JQL can find it; a s
   await F.requesterAnswer(deps, 'HELP-1', { actorId: 'emp-1', fixed: true });
   assert.ok(log.some((l) => l[0] === 'labels' && l[1] === 'HELP-1' && l[2].includes('tiko-confirmed')));
 });
+
+test('portal "Waiting for you": only this person\'s requests that wait for their answer, oldest first', () => {
+  const tickets = [
+    { key: 'XL-1', stage: 'awaiting_requester', reporterId: 'emp-1', text: 'VPN drops\nmore', fixedAt: '2026-12-02', technician: { displayName: 'Sam (IT)' } },
+    { key: 'XL-2', stage: 'awaiting_requester', reporterId: 'emp-1', text: 'Printer', fixedAt: '2026-12-01', closedEarly: { kind: 'agent', by: 'Rovo' }, attempts: 2 },
+    { key: 'XL-3', stage: 'awaiting_requester', reporterId: 'emp-2', text: 'Not mine' },
+    { key: 'XL-4', stage: 'dispatched', reporterId: 'emp-1', text: 'Still being worked on' },
+    { key: 'XL-5', stage: 'awaiting_requester', reporterId: 'emp-1', text: 'A process', steps: [] },
+  ];
+  const w = F.waitingFor(tickets, 'emp-1');
+  assert.deepEqual(w.map((r) => r.key), ['XL-2', 'XL-1']);
+  assert.equal(w[0].byAgent, true);
+  assert.equal(w[0].saidDoneBy, 'Rovo');
+  assert.equal(w[0].attempts, 2);
+  assert.equal(w[1].summary, 'VPN drops');
+  assert.equal(w[1].saidDoneBy, 'Sam (IT)');
+  assert.deepEqual(F.waitingFor(tickets, null), []);
+});

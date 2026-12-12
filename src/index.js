@@ -217,6 +217,9 @@ resolver.define('requesterAnswer', wrap(async (req) => {
   return publicTicket(t, req.context.accountId);
 }));
 
+// Portal home: every request still waiting for this person's answer, answerable in place.
+resolver.define('getWaiting', wrap(async (req) => F.waitingFor(await store.listTickets(), req.context.accountId)));
+
 resolver.define('redispatch', wrap(async (req) => {
   const name = await displayName(req.context.accountId);
   return publicTicket(await F.redispatch(deps('app'), issueKeyFrom(req), { name }, req.payload?.reason || ''), req.context.accountId);

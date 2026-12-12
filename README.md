@@ -17,7 +17,7 @@ AI agents now resolve service requests on their own. Tiko makes **Jira itself re
 
 ## What Tiko does
 1. **Jira refuses the early close.** Tiko ships a workflow validator, *Only the requester closes it*. On the Done transition, Jira refuses to close a request Tiko tracks, in the UI or through the API, until the requester confirms. A refused close still counts as someone saying "done": within five minutes Tiko labels it `tiko-agent-closed` (an app account) or `tiko-closed-early` (a person) and asks the requester. Without the validator, Tiko moves an early close back within seconds, labels it `tiko-agent-closed` (an app account) or `tiko-closed-early` (a person), and asks the requester.
-2. **The person who asked answers in the portal.** **Yes, it's sorted** closes it. **Not yet** sends it straight back with a reason and counts the attempt. Steps that are theirs show **I've done this**.
+2. **The person who asked answers in the portal.** On the portal home, a *Waiting for you* box lists every request of theirs that someone says is done, each with **Yes, it's sorted** and **Not yet** right there, no need to open each one; the same buttons are on the request page. **Yes, it's sorted** closes it. **Not yet** sends it straight back with a reason and counts the attempt. Steps that are theirs show **I've done this**.
 3. **The lead sees whose "done" held up.** The Overview counts closes by AI agents and bots and how many of them the requester confirmed or sent back, closes the requester confirmed, requests sent back, and requests that closed with nobody answering.
 4. **Between asking and closing, nobody chases.** One sentence on the portal, by email or to Rovo starts the team's own process (written in a form, not a workflow editor). Each Done hands the next step to its owner with an @mention; a stuck step nudges its owner, then the service desk lead; **Make it a rush** tells the next person it's coming and nudges after 4 hours.
 
@@ -63,7 +63,7 @@ AI agents now resolve service requests on their own. Tiko makes **Jira itself re
 
 - Testing guide for judges: [docs/JUDGES.md](docs/JUDGES.md)
 - MCP skill: [skill.md](skill.md)
-- Lifecycle logic: `src/lib/flow.js` (pure, 63 tests: `npm test`)
+- Lifecycle logic: `src/lib/flow.js` (pure, 64 tests: `npm test`)
 - Check it in one minute without installing: `npm install && npm run demo` runs the 18 examples, a requester saying "not yet", a playbook, an AI agent trying to close a request early, a team's own process handed from step to step with a stuck step nudged and then made a rush, and routing on 200 labelled requests the rules were not written from
 - Routing on requests it has never seen: 69 of 100 to the right team, 16 to the desk for a person, 15 to the wrong team ([docs/CLAIMS.md](docs/CLAIMS.md), `node tools/routing.mjs --misses`)
 - Data is stored only in Forge KVS and Jira (Runs on Atlassian). All demo data is synthetic (Maple & Co. is a fictional company).

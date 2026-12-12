@@ -500,6 +500,21 @@ export async function needHelp(deps, issueKey, actor = {}, note = '') {
 }
 
 // The requester's answer. `actorId` must be the person who reported it.
+// Requests where it's this person's turn to say "sorted" or "not yet": for the portal's "Waiting for you" list.
+export function waitingFor(tickets, accountId) {
+  if (!accountId) return [];
+  return tickets
+    .filter((t) => t && t.stage === 'awaiting_requester' && !t.steps && t.reporterId === accountId)
+    .sort((a, b) => String(a.fixedAt || a.createdAt || '').localeCompare(String(b.fixedAt || b.createdAt || '')))
+    .map((t) => ({
+      key: t.key,
+      summary: (t.text || '').split('\n')[0].slice(0, 120),
+      saidDoneBy: t.closedEarly?.by || t.technician?.displayName || 'The team',
+      byAgent: t.closedEarly?.kind === 'agent',
+      attempts: t.attempts || 1,
+    }));
+}
+
 export async function requesterAnswer(deps, issueKey, { actorId, fixed, note = '', via = 'portal' }) {
   const ticket = requireTicket(await deps.store.getTicket(issueKey), issueKey);
   if (ticket.reporterId && actorId !== ticket.reporterId) {

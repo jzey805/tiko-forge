@@ -61,6 +61,14 @@ modules:
       # Portal-only customers have no Jira licence: without this they never see the panel.
       unlicensedAccess:
         - customer
+  jiraServiceManagement:portalHeader:
+    - key: tiko-waiting
+      resource: waiting
+      resolver:
+        function: ui-resolver
+      render: native
+      unlicensedAccess:
+        - customer
   jira:globalPage:
     - key: tiko-dashboard
       resource: dashboard
@@ -280,6 +288,8 @@ resources:
     path: src/frontend/issue-panel.jsx
   - key: portal
     path: src/frontend/portal.jsx
+  - key: waiting
+    path: src/frontend/waiting.jsx
   - key: dashboard
     path: src/frontend/dashboard.jsx
   - key: context
