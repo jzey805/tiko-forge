@@ -31,12 +31,14 @@ export async function closeGate(args) {
 }
 
 // Every five minutes: for each close the gate refused, ask the requester (and move the request to
-// waiting for them). Tiko's own refused closes are dropped.
+// waiting for them). Tiko's own refused closes are dropped. About 15 s of work per run.
 export async function onAskQueue() {
   const me = await appAccountId();
   const asks = await store.listAsks();
   if (asks.length) console.log(`ask queue: ${asks.map((a) => a.key).join(', ')}`);
+  const started = Date.now();
   for (const { key, actorId } of asks) {
+    if (Date.now() - started > 15000) break; // Forge stops a function at 25 s: leave the rest for the next run
     try {
       if (!actorId || actorId !== me) {
         const r = await F.closedInJira(deps('app'), key, { actorId, ...(await whoIs(actorId)), refused: true });
