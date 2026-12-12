@@ -21,6 +21,8 @@ AI agents now resolve service requests on their own. Tiko makes **Jira itself re
 3. **The lead sees whose "done" held up.** The Overview counts closes by AI agents and bots and how many of them the requester confirmed or sent back, closes the requester confirmed, requests sent back, and requests that closed with nobody answering.
 4. **Between asking and closing, nobody chases.** One sentence on the portal, by email or to Rovo starts the team's own process (written in a form, not a workflow editor). Each Done hands the next step to its owner with an @mention; a stuck step nudges its owner, then the service desk lead; **Make it a rush** tells the next person it's coming and nudges after 4 hours.
 
+**Tested with three requesters.** A Jira automation rule tried to close 20 requests raised by three different portal customers. Jira refused all 20; Tiko asked each requester, who answered in the portal (19 with the buttons, 1 by replying to the email-style comment): 13 confirmed, 7 sent back. `labels = tiko-agent-closed AND labels = tiko-confirmed` now lists exactly the agent closes that held up. (Answers scripted, agent simulated by a rule; details in [CLAIMS](docs/CLAIMS.md).)
+
 | | Without Tiko | With Tiko |
 |---|---|---|
 | Who can close a request | Anyone with the Done transition, automation rules, bots and AI agents too | Only the person who asked; Jira refuses everyone else |
