@@ -19,9 +19,10 @@ export async function appAccountId() {
   return me.accountId;
 }
 
+import { upgradeTicket } from './upgrade.js';
 // ---------- storage ----------
 export const store = {
-  getTicket: (key) => kvs.get(`ticket:${key}`),
+  getTicket: async (key) => upgradeTicket(await kvs.get(`ticket:${key}`)),
   saveTicket: (t) => kvs.set(`ticket:${t.key}`, t),
   deleteTicket: (key) => kvs.delete(`ticket:${key}`),
   async listTickets() {
@@ -31,7 +32,7 @@ export const store = {
       let q = kvs.query().where('key', WhereConditions.beginsWith('ticket:')).limit(100);
       if (cursor) q = q.cursor(cursor);
       const page = await q.getMany();
-      out.push(...page.results.map((r) => r.value));
+      out.push(...page.results.map((r) => upgradeTicket(r.value)));
       cursor = page.nextCursor;
     } while (cursor && out.length < 2000);
     return out;

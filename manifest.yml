@@ -1,27 +1,27 @@
 modules:
   trigger:
-    - key: xiaolin-issue-created
+    - key: tiko-issue-created
       function: on-created
       events:
         - avi:jira:created:issue
-    - key: xiaolin-issue-commented
+    - key: tiko-issue-commented
       function: on-commented
       events:
         - avi:jira:commented:issue
       filter:
         ignoreSelf: true
-    - key: xiaolin-issue-updated
+    - key: tiko-issue-updated
       function: on-updated
       events:
         - avi:jira:updated:issue
       filter:
         ignoreSelf: true
   scheduledTrigger:
-    - key: xiaolin-reminders
+    - key: tiko-reminders
       function: on-schedule
       interval: hour
   llm:
-    - key: xiaolin-llm
+    - key: tiko-llm
       model:
         - claude
   jira:workflowValidator:
@@ -34,7 +34,7 @@ modules:
         - company-managed
         - team-managed
   jira:issuePanel:
-    - key: xiaolin-issue-panel
+    - key: tiko-issue-panel
       resource: issue-panel
       resolver:
         function: ui-resolver
@@ -42,7 +42,7 @@ modules:
       title: Tiko
       icon: resource:static;tiko.svg
   jira:issueContext:
-    - key: xiaolin-context
+    - key: tiko-context
       resource: context
       resolver:
         function: ui-resolver
@@ -50,14 +50,14 @@ modules:
       title: Tiko
       label: Tiko · who confirms it's done
   jiraServiceManagement:portalRequestDetail:
-    - key: xiaolin-portal
+    - key: tiko-portal
       resource: portal
       resolver:
         function: ui-resolver
       render: native
       title: Is it done?
   jira:globalPage:
-    - key: xiaolin-dashboard
+    - key: tiko-dashboard
       resource: dashboard
       resolver:
         function: ui-resolver
@@ -65,7 +65,7 @@ modules:
       title: Tiko
       icon: resource:static;tiko.svg
   rovo:agent:
-    - key: xiaolin-agent
+    - key: tiko-agent
       name: Tiko
       description: Keep chat for ideas. Tiko routes employee requests, tells each person when it's their turn so nobody has to ask where a request is, and closes one only when the person who decides confirms it, whoever said it was done.
       icon: resource:static;tiko.svg
@@ -234,7 +234,7 @@ modules:
           required: false
           description: Which language translationOther is in.
   rovo:mcp:
-    - key: xiaolin-mcp
+    - key: tiko-mcp
       name: Tiko requests
       tools:
         - raise-request

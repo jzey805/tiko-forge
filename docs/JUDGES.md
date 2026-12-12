@@ -1,11 +1,13 @@
 # Tiko: testing guide for judges
 
-**The point:** keep chat for ideas; Tiko handles "where is it?". A team's work is a line of steps. Tiko passes each step to whoever's turn it is with an @mention, nudges a step that's stuck, and closes the work only when the person who decides says it's done; with Tiko's validator, Jira refuses an early close by anyone, a person, a rule, a bot or an AI agent. Section 5b shows a team's own process handed from step to step; section 6c shows the refusal.
+**The point:** a team writes its process down once. Someone says what they need in one sentence; Tiko hands each step to whoever's turn it is with an @mention, nudges a step that's stuck, and lets nobody skip the line, not a person, a rule, a bot or an AI agent, until the person who decides says it's done. Chat stays for ideas; nobody has to ask "where is it?".
+
+**The 10-minute path:** 1 Install → 3 Set up (include 3.6, the validator) → **5b** a team's own process, handed from step to step, with a nudge → **6c** Jira refuses an early close. Skip section 2 if you already have a service project (it adds 2 minutes). Everything else is optional and adds about 15 minutes.
 
 **What it does:** employees say what they need in one sentence (the rules read English and Chinese best). Tiko works out the team (IT, People/HR, Finance, Legal, Facilities), the kind of request and the urgency, then assigns it. The assignee gets two buttons: **Done** and **Need help**. **The request does not close when the assignee taps Done.** Tiko asks the person who raised it first. "Yes" closes it. "Not yet" sends it straight back and counts the attempt.
 
 **Needs:** an Atlassian Cloud site with **Jira Service Management** and **Rovo enabled**, and you as **site admin**. The Rovo agent and MCP tools need Rovo. Everything else (triage, buttons, portal confirmation, dashboard) works without it.
-**Time:** about 15 minutes. All data is synthetic: *Maple & Co.* is a fictional company.
+**Time:** 10 minutes for the path above; about 25 for the whole guide. All data is synthetic: *Maple & Co.* is a fictional company.
 
 **Before you start: if something is missing, this is what you see**
 
@@ -57,15 +59,16 @@ Want to check these numbers before installing? `npm install && npm run demo` run
 
 Also try: **"Jordan's last day is Friday"** (Leaver playbook) and **"Design team is moving desks to level 4 next week"** (Team move playbook).
 
-## 5b. Your own process: a client campaign, handed from step to step (3 min)
+## 5b. Your own process: a client campaign, handed from step to step (4 min)
 1. **Settings → 5. Your own processes → Start from: Client campaign.** It fills in four steps in order (kick-off by the requester, three ideas, budget agreed, proposal by the requester) and a lead who signs it off (you, from step 3.3). Click **Save**.
 2. In the **customer portal**, raise a request: *"Pitch for the Northwind spring campaign, client meeting on Thursday"*. Within about 20 seconds Tiko replies with the five steps, in order, and tells you it's your turn for the kick-off.
 3. In the portal's **Is it done?** panel, press **I've done this**. The next step shows **in progress**; in Jira the request is assigned to its owner and an internal note says *@you Your turn: "Three ideas"*.
 4. In Jira's Tiko panel press **Done** on each step as it becomes **their turn**. Steps that aren't their turn have no button. When it reaches the sign-off, press **Sign off**: the request closes.
-5. **Overview** shows **Passed on, nobody asked** (hand-offs Tiko made). To see a nudge, set **Hours a step can wait** to `1`, leave a step open for an hour, then press **Send reminders now**: its owner is @mentioned, and from the second nudge the service desk lead too.
+5. **See a nudge without waiting a day.** Raise the same sentence again, press **I've done this** on its kick-off, and leave *Three ideas* open. On **Overview**, press **Demo: let a day pass**: Tiko moves the clock of every open step back 24 hours (each request's history says so) and runs the reminders. The person with *Three ideas* (you) is @mentioned in an internal note, and **Stuck now** shows the step. Press it again: the second nudge also @mentions the service desk lead.
+6. **Overview** shows **Passed on, nobody asked**: the hand-offs Tiko made.
 
 ## 6. Manager view and Rovo agent (2 min)
-- **Apps → Tiko → Overview** shows "Teams marked N requests done. Requesters confirmed M." It also shows requests sent back, requests waiting for requesters, requests closed without confirmation, the done-first-time rate, and requests by team. **Nudge requesters now** sends reminders; after the set number, an unanswered request closes as "Closed, never confirmed", counted apart.
+- **Apps → Tiko → Overview** shows "Teams marked N requests done. Requesters confirmed M." It also shows requests sent back, requests waiting for requesters, requests closed without confirmation, the done-first-time rate, and requests by team. **Send reminders now** sends reminders; after the set number, an unanswered request closes as "Closed, never confirmed", counted apart.
 - **Examples** tab: what people can ask, team by team.
 - **Rovo chat → Agents → Tiko** (needs Rovo). Try:
   - `My VPN won't connect and I have a client call at 9 tomorrow`. This raises and routes a new request.
@@ -91,13 +94,13 @@ If the requester closes it themselves (without the validator), that counts as th
 The app exposes `raise-request`, `list-requests`, `get-request` and `confirm-request` through the Atlassian Rovo MCP server (`rovo:mcp` module). Any MCP client connected to your site (for example the chat tool employees already use) can raise and confirm requests, with JSM as the system of record. See `skill.md` in the repo.
 
 ## What you should see at the end (Overview tab)
-After steps 4 and 5: **Marked done by teams 2 · Confirmed by requesters 2 · Sent back by requesters 2**. If you also mark the VPN request done and press **Nudge requesters now** three times without answering, it becomes **Closed, never confirmed: 1**. That is exactly the gap Tiko makes visible: an assignee-only close would have counted it as done.
+After sections 4 and 5 (5b adds its own): **Marked done 2 · Confirmed by requesters 2 · Sent back by requesters 2**. If you also mark the VPN request done and press **Send reminders now** three times without answering, it becomes **Closed, never confirmed: 1**. That is exactly the gap Tiko makes visible: an assignee-only close would have counted it as done.
 
 ## Known limits, stated plainly
 - Routing uses built-in keyword rules unless an admin turns on Forge LLM in Settings. On 100 requests the rules had never seen, 69 went to the right team, 16 to **General** for a person and 15 to the wrong team; requests in languages other than English and Chinese often land in General ([CLAIMS.md](CLAIMS.md)). Reassign in Jira, or turn on Forge LLM.
 - Jira opens the **Tiko issue panel collapsed** each time, which we can't change. The right-hand **Tiko** card always shows the status, and the panel opens with one click.
 - Playbook steps live inside the request as a checklist, not as Jira subtasks, so each team's work stays in one place for the requester. Steps run in order or all at once; steps that run side by side within an ordered process aren't supported yet.
-- The shortest wait before a step nudge is 1 hour, so a nudge can't be seen in a 15-minute test without waiting.
+- The shortest real wait before a step nudge is 1 hour. **Demo: let a day pass** shows it at once by moving open requests' clocks back; don't press it on a live service desk.
 - If the project's workflow needs extra required fields to close, Tiko marks the request confirmed but leaves the status for an agent to move.
 - Requests raised through the Rovo agent take 15–40 seconds, most of it Rovo itself.
 - Contract checks read **.docx** and **.txt** attachments, or the request text. PDFs and scans are not read yet: attach a .docx or paste the text. Very long contracts are cut at 24,000 characters.

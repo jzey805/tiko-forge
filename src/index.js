@@ -118,7 +118,7 @@ function publicTicket(t, viewerId) {
     remindersSent: t.remindersSent,
     history: t.history,
     text: t.text,
-    viewerIsResident: !!viewerId && viewerId === t.reporterId,
+    viewerIsRequester: !!viewerId && viewerId === t.reporterId,
     playbook: t.playbook || null,
     playbookLabel: t.playbook ? t.playbookLabel || PLAYBOOKS[t.playbook]?.label || 'Process' : null,
     steps: t.steps || null,
@@ -163,8 +163,8 @@ resolver.define('needHelp', wrap(async (req) => {
   return publicTicket(await F.needHelp(deps('app'), issueKeyFrom(req), { name }, req.payload?.note || ''), req.context.accountId);
 }));
 
-resolver.define('residentAnswer', wrap(async (req) => {
-  const t = await F.residentAnswer(deps('app'), issueKeyFrom(req), { actorId: req.context.accountId, fixed: !!req.payload?.fixed, note: req.payload?.note || '', via: 'portal' });
+resolver.define('requesterAnswer', wrap(async (req) => {
+  const t = await F.requesterAnswer(deps('app'), issueKeyFrom(req), { actorId: req.context.accountId, fixed: !!req.payload?.fixed, note: req.payload?.note || '', via: 'portal' });
   return publicTicket(t, req.context.accountId);
 }));
 
@@ -336,6 +336,7 @@ resolver.define('removeSamples', wrap(async () => {
 }));
 
 resolver.define('runRemindersNow', wrap(async () => F.runReminders(deps('app'), { force: true })));
+resolver.define('letADayPass', wrap(async () => F.letTimePass(deps('app'), { hours: 24 })));
 
 resolver.define('reviewContract', wrap(async (req) => {
   const name = await displayName(req.context.accountId);
@@ -385,7 +386,7 @@ export async function actionListRequests(payload) {
   const all = await store.listTickets();
   const pick = {
     open: (t) => F.OPEN_STAGES.includes(t.stage),
-    unverified: (t) => ['awaiting_resident', 'closed_unconfirmed'].includes(t.stage),
+    unverified: (t) => ['awaiting_requester', 'closed_unconfirmed'].includes(t.stage),
     // anything that came back after a "done", including ones since confirmed
     reopened: (t) => t.attempts > 1 || (t.steps || []).some((x) => x.attempts > 1),
     emergency: (t) => t.triage?.urgency === 'emergency' && t.stage !== 'verified',
@@ -399,7 +400,7 @@ export async function actionListRequests(payload) {
     .filter(pick)
     .filter((t) => !team || !teamKey || t.triage?.team === teamKey).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, 25);
   const m = F.metrics(all);
-  const head = `Confirmed by requesters: ${m.doneThenConfirmed} of ${m.technicianSaidFixed} requests marked done (${m.verifiedByResident} confirmed in all)${m.verifiedRate != null ? ` (${m.verifiedRate}%)` : ''}. Reopened: ${m.reopened}. Waiting for requesters: ${m.waitingForResident}.`;
+  const head = `Confirmed by requesters: ${m.doneThenConfirmed} of ${m.technicianSaidFixed} requests marked done (${m.confirmedByRequester} confirmed in all)${m.verifiedRate != null ? ` (${m.verifiedRate}%)` : ''}. Reopened: ${m.reopened}. Waiting for requesters: ${m.waitingForRequester}.`;
   return rows.length ? `${head}\n${rows.length} ${filter} request(s):\n${rows.map(line).join('\n')}` : `${head}\nNo ${filter} requests.`;
 }
 
@@ -428,7 +429,7 @@ export async function actionConfirmRequest(payload, context) {
   const note = String(input(payload, 'note') || '');
   const actorId = payload?.context?.accountId || context?.principal?.accountId || context?.accountId;
   try {
-    const t = await F.residentAnswer(deps('app'), key, { actorId, fixed, note, via: 'rovo' });
+    const t = await F.requesterAnswer(deps('app'), key, { actorId, fixed, note, via: 'rovo' });
     return fixed ? `Thanks — ${key} is confirmed fixed and closed.` : `Got it — ${key} is reopened and sent back out (visit ${t.attempts}).`;
   } catch (e) {
     return e.message;

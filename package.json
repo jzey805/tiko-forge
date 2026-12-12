@@ -1,5 +1,5 @@
 {
-  "name": "xiaolin-forge",
+  "name": "tiko-forge",
   "version": "0.1.0",
   "private": true,
   "description": "Tiko: say it once, closed only when you confirm. Jira Service Management requests and SOPs (Atlassian Codegeist 2026)",

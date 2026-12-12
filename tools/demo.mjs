@@ -4,6 +4,7 @@
 import { classifyByRules, TEAMS } from '../src/lib/classify.js';
 import * as F from '../src/lib/flow.js';
 import { SAMPLE_PACKS, ALL_SAMPLES } from '../src/lib/samples.js';
+import { TEMPLATES, normalizeProcess } from '../src/lib/playbooks.js';
 
 const tickets = new Map();
 let clock = new Date('2026-12-14T09:00:00Z');
@@ -16,6 +17,8 @@ const settings = {
 };
 const issues = {};
 const gates = {}; // the issue property Tiko's workflow validator reads
+const said = []; // @mention notes Tiko posts
+const names = { ...Object.fromEntries(Object.entries(people).map(([k, v]) => [`${k}-1`, v])), lead: 'Rae (lead)', requester: 'Requester' };
 const deps = {
   jira: {
     getIssue: async (key) => ({ key, id: key, reporterId: 'requester', reporterName: 'Requester', ...issues[key] }),
@@ -25,6 +28,7 @@ const deps = {
     addLabels: async () => {},
     transitionTo: async () => ({}),
     setCloseGate: async (key, allowed) => (gates[key] = allowed),
+    mentionNote: async (key, text, ids) => said.push(`${key}|  @${ids.map((id) => names[id] || id).join(', @')}  ${text.split('\n')[0]}`),
   },
   store: {
     getTicket: async (k) => (tickets.has(k) ? structuredClone(tickets.get(k)) : null),
@@ -64,9 +68,9 @@ console.log('Urgent:', rows.filter((r) => r.urgency === 'urgent').length, '· Em
 // 2. Judges' guide step 4: one request, "not yet", then confirmed.
 const pay = keyOf["My payslip is missing last month's overtime"];
 await F.markFixed(deps, pay, { name: people.hr });
-await F.residentAnswer(deps, pay, { actorId: 'requester', fixed: false, note: 'still missing 2 hours' });
+await F.requesterAnswer(deps, pay, { actorId: 'requester', fixed: false, note: 'still missing 2 hours' });
 await F.markFixed(deps, pay, { name: people.hr });
-await F.residentAnswer(deps, pay, { actorId: 'requester', fixed: true });
+await F.requesterAnswer(deps, pay, { actorId: 'requester', fixed: true });
 
 // 3. Judges' guide step 5: the new starter SOP, badge sent back once.
 const sop = keyOf['New starter joins on Monday and has no laptop or badge yet'];
@@ -86,12 +90,12 @@ console.log('\nOverview after the guide steps:');
 console.log({
   raised: m.reported,
   markedDoneByTeams: m.technicianSaidFixed,
-  confirmedByRequesters: m.verifiedByResident,
+  confirmedByRequesters: m.confirmedByRequester,
   sentBackByRequesters: m.reopened,
   closedNeverConfirmed: m.closedUnconfirmed,
   openNow: m.open,
 });
-console.log(`\nIf the assignee could close requests themselves, ${m.technicianSaidFixed} would count as done. Requesters confirmed ${m.verifiedByResident}.\n`);
+console.log(`\nIf the assignee could close requests themselves, ${m.technicianSaidFixed} would count as done. Requesters confirmed ${m.confirmedByRequester}.\n`);
 
 // 5. An AI agent says a request is resolved and tries to close it through the Jira API.
 const locked = keyOf['Locked out of my account after the password reset'];
@@ -101,12 +105,34 @@ console.log(`  with Tiko's workflow validator on: ${allowed ? 'closed' : 'Jira r
 console.log('    (the validator\'s check, run here in memory; seen on a real Jira site on 11 Dec 2026, see docs/CLAIMS.md)');
 await F.closedInJira(deps, locked, { actorId: 'agent-1', actorName: 'AI agent', actorType: 'app' });
 const t = await deps.store.getTicket(locked);
-console.log(`  without the validator: Tiko sees the close, moves it back (${t.stage === 'awaiting_resident' ? 'waiting for the requester' : t.stage}) and asks the requester.`);
-await F.residentAnswer(deps, locked, { actorId: 'requester', fixed: false, note: 'still locked out' });
+console.log(`  without the validator: Tiko sees the close, moves it back (${t.stage === 'awaiting_requester' ? 'waiting for the requester' : t.stage}) and asks the requester.`);
+await F.requesterAnswer(deps, locked, { actorId: 'requester', fixed: false, note: 'still locked out' });
 const after = F.metrics(await deps.store.listTickets());
 console.log(`  the requester says "not yet": back to IT. Dashboard: closed by AI agents ${after.agentClosed}, sent back ${after.agentSentBack}.\n`);
 
-// 6. Routing on 200 requests the rules were not written from (see tools/routing.mjs and docs/CLAIMS.md).
+// 6. A team's own process: each step handed to whoever's turn it is, a stuck step nudged, the lead signs off.
+settings.playbooks = [normalizeProcess({ ...TEMPLATES.campaign, lead: { accountId: 'lead', displayName: 'Rae (lead)' } }, { teams: Object.keys(TEAMS), people: { lead: 'Rae (lead)' } })];
+const pitch = `XL-${n++}`;
+issues[pitch] = { summary: 'Pitch for the Northwind spring campaign, client meeting on Thursday' };
+said.length = 0;
+let p = await F.triageIssue(deps, pitch);
+console.log(`A team's own process ("${p.playbookLabel}", written in Settings): "${issues[pitch].summary}"`);
+console.log(`  ${p.steps.map((x) => x.title).join(' → ')}`);
+await F.requesterStepDone(deps, pitch, 's1', { actorId: 'requester' });
+await F.markStepDone(deps, pitch, 's2', { name: people.general });
+clock = new Date(clock.getTime() + 25 * 3600000); // "Budget agreed" sits for a day
+await F.runReminders(deps);
+clock = new Date(clock.getTime() + 24 * 3600000); // and another
+await F.runReminders(deps);
+await F.markStepDone(deps, pitch, 's3', { name: people.finance });
+await F.requesterStepDone(deps, pitch, 's4', { actorId: 'requester' });
+p = await F.markStepDone(deps, pitch, 'signoff', { accountId: 'lead', name: 'Rae (lead)' });
+console.log('  What Tiko told people, in order (nobody had to ask where it was):');
+for (const line of said.filter((l) => l.startsWith(`${pitch}|`))) console.log(line.slice(pitch.length + 1, pitch.length + 140));
+const pm = F.metrics([p]);
+console.log(`  Done: ${p.stage === 'verified' ? 'signed off by Rae and closed' : p.stage}. Hand-offs: ${pm.handoffs}. Nudges: ${p.steps.reduce((a, x) => a + (x.nudges || 0), 0)}.\n`);
+
+// 7. Routing on 200 requests the rules were not written from (see tools/routing.mjs and docs/CLAIMS.md).
 const { score, SETS } = await import('./routing.mjs');
 const fs = await import('node:fs');
 for (const [name, file] of Object.entries(SETS)) {

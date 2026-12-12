@@ -9,11 +9,11 @@ import * as C from './contract.js';
 export const STAGES = {
   dispatched: 'Dispatched',
   needs_help: 'Assignee needs help',
-  awaiting_resident: 'Waiting for requester',
+  awaiting_requester: 'Waiting for requester',
   reopened: 'Reopened by requester',
   verified: 'Confirmed by requester',
   closed_unconfirmed: 'Closed, not confirmed',
-  not_repair: 'Not a request',
+  not_request: 'Not a request',
 };
 
 export const OPEN_STAGES = ['dispatched', 'needs_help', 'reopened'];
@@ -134,9 +134,9 @@ export async function triageIssue(deps, issueKey, { force = false } = {}) {
   };
 
   if (!triage.isRequest) {
-    ticket.stage = 'not_repair';
+    ticket.stage = 'not_request';
     ticket.technician = null;
-    ticket.history.push(event(deps, 'not_repair', 'tiko', triage.reason));
+    ticket.history.push(event(deps, 'not_request', 'tiko', triage.reason));
     await safe(() => deps.jira.internalComment(issue.key, M.internalTriage(triage)));
     await safe(() => deps.jira.publicComment(issue.key, M.notARequest(triage)));
     if (settings.managerAccountId) await safe(() => deps.jira.assign(issue.key, settings.managerAccountId));
@@ -204,7 +204,7 @@ export async function markFixed(deps, issueKey, actor = {}) {
   if (!OPEN_STAGES.includes(ticket.stage)) {
     throw new FlowError(`${issueKey} is "${STAGES[ticket.stage]}", so it can't be marked done now.`);
   }
-  ticket.stage = 'awaiting_resident';
+  ticket.stage = 'awaiting_requester';
   ticket.fixedAt = deps.now().toISOString();
   ticket.lastNudgeAt = ticket.fixedAt;
   ticket.remindersSent = 0;
@@ -223,14 +223,14 @@ export async function markFixed(deps, issueKey, actor = {}) {
 export async function closedInJira(deps, issueKey, { actorId, actorName, actorType } = {}) {
   const ticket = await deps.store.getTicket(issueKey);
   if (!ticket) return { ignored: 'not tracked' };
-  if (['verified', 'closed_unconfirmed', 'not_repair'].includes(ticket.stage)) return { ignored: `stage ${ticket.stage}` };
+  if (['verified', 'closed_unconfirmed', 'not_request'].includes(ticket.stage)) return { ignored: `stage ${ticket.stage}` };
   const kind = closerKind(ticket, { actorId, actorType });
   const now = deps.now().toISOString();
   if (kind === 'requester') {
     ticket.stage = 'verified';
     ticket.verifiedAt = now;
     if (ticket.steps) for (const x of ticket.steps) if (x.status !== 'confirmed') { x.status = 'confirmed'; x.confirmedAt = now; }
-    ticket.history.push(event(deps, 'resident_verified', ticket.reporterName || 'requester', 'closed it themselves'));
+    ticket.history.push(event(deps, 'requester_confirmed', ticket.reporterName || 'requester', 'closed it themselves'));
     await deps.store.saveTicket(ticket);
     return ticket;
   }
@@ -239,7 +239,7 @@ export async function closedInJira(deps, issueKey, { actorId, actorName, actorTy
   if (ticket.steps) {
     for (const x of ticket.steps) if (pending(x)) { x.status = 'done'; x.doneAt = now; }
   }
-  ticket.stage = 'awaiting_resident';
+  ticket.stage = 'awaiting_requester';
   ticket.fixedAt = now;
   ticket.lastNudgeAt = now;
   ticket.remindersSent = 0;
@@ -304,7 +304,7 @@ async function closeIfAllConfirmed(deps, ticket) {
   ticket.stage = 'verified';
   ticket.verifiedAt = deps.now().toISOString();
   if (ticket.signOff === 'lead') ticket.history.push(event(deps, 'lead_signed_off', ticket.approver?.displayName || 'the lead', 'every step done'));
-  else ticket.history.push(event(deps, 'resident_verified', ticket.reporterName || 'requester', 'every step confirmed'));
+  else ticket.history.push(event(deps, 'requester_confirmed', ticket.reporterName || 'requester', 'every step confirmed'));
   await thankAndClose(deps, ticket, ticket.triage.language);
   return true;
 }
@@ -365,7 +365,7 @@ export async function markStepDone(deps, issueKey, stepId, actor = {}) {
     step.status = 'done';
     step.doneAt = now;
     if (!ticket.steps.some(pending)) {
-      ticket.stage = 'awaiting_resident';
+      ticket.stage = 'awaiting_requester';
       ticket.fixedAt = now;
       ticket.lastNudgeAt = ticket.fixedAt;
       ticket.remindersSent = 0;
@@ -397,7 +397,7 @@ export async function confirmStep(deps, issueKey, stepId, { actorId, ok, note = 
     step.status = 'confirmed';
     step.confirmedAt = deps.now().toISOString();
     ticket.history.push(event(deps, 'step_confirmed', ticket.reporterName || 'requester', step.title));
-    if (!(await closeIfAllConfirmed(deps, ticket)) && !ticket.steps.some(pending)) ticket.stage = 'awaiting_resident';
+    if (!(await closeIfAllConfirmed(deps, ticket)) && !ticket.steps.some(pending)) ticket.stage = 'awaiting_requester';
   } else {
     step.status = 'open';
     step.attempts += 1;
@@ -431,7 +431,7 @@ export async function needHelp(deps, issueKey, actor = {}, note = '') {
 }
 
 // The requester's answer. `actorId` must be the person who reported it.
-export async function residentAnswer(deps, issueKey, { actorId, fixed, note = '', via = 'portal' }) {
+export async function requesterAnswer(deps, issueKey, { actorId, fixed, note = '', via = 'portal' }) {
   const ticket = requireTicket(await deps.store.getTicket(issueKey), issueKey);
   if (ticket.reporterId && actorId !== ticket.reporterId) {
     throw new FlowError('Only the person who raised this request can confirm it.');
@@ -444,7 +444,7 @@ export async function residentAnswer(deps, issueKey, { actorId, fixed, note = ''
     for (const x of waiting) t = await confirmStep(deps, issueKey, x.id, { actorId, ok: true, note, via });
     return t;
   }
-  const canAnswer = ticket.stage === 'awaiting_resident' || (ticket.stage === 'closed_unconfirmed' && !fixed);
+  const canAnswer = ticket.stage === 'awaiting_requester' || (ticket.stage === 'closed_unconfirmed' && !fixed);
   if (!canAnswer) {
     throw new FlowError(`${issueKey} isn't waiting for your answer right now.`);
   }
@@ -452,7 +452,7 @@ export async function residentAnswer(deps, issueKey, { actorId, fixed, note = ''
   if (fixed) {
     ticket.stage = 'verified';
     ticket.verifiedAt = deps.now().toISOString();
-    ticket.history.push(event(deps, 'resident_verified', ticket.reporterName || 'requester', note || via));
+    ticket.history.push(event(deps, 'requester_confirmed', ticket.reporterName || 'requester', note || via));
     await thankAndClose(deps, ticket, language);
   } else {
     const settings = await settingsOf(deps);
@@ -463,7 +463,7 @@ export async function residentAnswer(deps, issueKey, { actorId, fixed, note = ''
     const tech = ticket.technician || pickTechnician(settings, ticket.triage.team);
     ticket.technician = tech;
     if (ticket.closedEarly) ticket.closedEarly.sentBack = true;
-    ticket.history.push(event(deps, 'resident_reopened', ticket.reporterName || 'requester', note || via));
+    ticket.history.push(event(deps, 'requester_reopened', ticket.reporterName || 'requester', note || via));
     await moveTo(deps, issueKey, 'open');
     if (tech?.accountId) await safe(() => deps.jira.assign(issueKey, tech.accountId));
     await safe(() => deps.jira.addLabels(issueKey, ['tiko-reopened']));
@@ -485,12 +485,12 @@ export async function handleComment(deps, issueKey, comment) {
   if (!ticket) return { ignored: 'not tracked' };
   if (ticket.reporterId && comment.authorId !== ticket.reporterId) return { ignored: 'not the requester' };
   const sopWaiting = ticket.steps && ticket.steps.some((x) => x.status === 'done');
-  if (!sopWaiting && !['awaiting_resident', 'closed_unconfirmed'].includes(ticket.stage)) return { ignored: `stage ${ticket.stage}` };
+  if (!sopWaiting && !['awaiting_requester', 'closed_unconfirmed'].includes(ticket.stage)) return { ignored: `stage ${ticket.stage}` };
 
   const verdict = await interpretReply(text, deps.llmChat);
   if (ticket.steps) {
     if (verdict === 'fixed' && ticket.steps.some((x) => x.status === 'done')) {
-      await residentAnswer(deps, issueKey, { actorId: comment.authorId, fixed: true, note: text.slice(0, 300), via: 'reply' });
+      await requesterAnswer(deps, issueKey, { actorId: comment.authorId, fixed: true, note: text.slice(0, 300), via: 'reply' });
       return { verdict };
     }
     await safe(() => deps.jira.publicComment(issueKey, M.useChecklist({ language: ticket.triage.language })));
@@ -500,16 +500,16 @@ export async function handleComment(deps, issueKey, comment) {
     if (verdict === 'unclear') await safe(() => deps.jira.publicComment(issueKey, M.unclearReply({ language: ticket.triage.language })));
     return { verdict };
   }
-  await residentAnswer(deps, issueKey, { actorId: comment.authorId, fixed: verdict === 'fixed', note: text.slice(0, 300), via: 'reply' });
+  await requesterAnswer(deps, issueKey, { actorId: comment.authorId, fixed: verdict === 'fixed', note: text.slice(0, 300), via: 'reply' });
   return { verdict };
 }
 
 // Manager or agent sends a job back out (e.g. the requester phoned).
 export async function redispatch(deps, issueKey, actor = {}, reason = '') {
   const ticket = requireTicket(await deps.store.getTicket(issueKey), issueKey);
-  if (ticket.stage === 'not_repair') throw new FlowError(`${issueKey} was not triaged as a request.`);
+  if (ticket.stage === 'not_request') throw new FlowError(`${issueKey} was not triaged as a request.`);
   const settings = await settingsOf(deps);
-  if (['awaiting_resident', 'verified', 'closed_unconfirmed'].includes(ticket.stage)) ticket.attempts += 1;
+  if (['awaiting_requester', 'verified', 'closed_unconfirmed'].includes(ticket.stage)) ticket.attempts += 1;
   ticket.stage = 'reopened';
   ticket.fixedAt = null;
   ticket.remindersSent = 0;
@@ -563,7 +563,7 @@ export async function runReminders(deps, { force = false } = {}) {
       if (touched) await deps.store.saveTicket(t);
       continue;
     }
-    if (t.stage !== 'awaiting_resident') continue;
+    if (t.stage !== 'awaiting_requester') continue;
     const last = new Date(t.lastNudgeAt || t.fixedAt).getTime();
     if (!force && now - last < waitMs) continue;
     if ((t.remindersSent || 0) < settings.maxReminders) {
@@ -586,6 +586,35 @@ export async function runReminders(deps, { force = false } = {}) {
   return done;
 }
 
+// Demo only: move the clock of every open step and every unanswered request back by `hours`, then
+// run the reminders as the daily trigger would. Lets someone trying Tiko see a nudge without waiting a
+// day. Each request it touches gets a history line saying so.
+export async function letTimePass(deps, { hours = 24 } = {}) {
+  const ms = Math.max(1, Math.min(336, Number(hours) || 24)) * 3600 * 1000;
+  const back = (iso) => (iso ? new Date(new Date(iso).getTime() - ms).toISOString() : iso);
+  const moved = [];
+  for (const t of await deps.store.listTickets()) {
+    let touched = false;
+    if (t.steps && OPEN_STAGES.includes(t.stage)) {
+      for (const st of t.steps) {
+        if (st.status !== 'open') continue;
+        st.openedAt = back(st.openedAt || t.createdAt);
+        if (st.nudgedAt) st.nudgedAt = back(st.nudgedAt);
+        touched = true;
+      }
+    } else if (t.stage === 'awaiting_requester') {
+      t.fixedAt = back(t.fixedAt);
+      if (t.lastNudgeAt) t.lastNudgeAt = back(t.lastNudgeAt);
+      touched = true;
+    }
+    if (!touched) continue;
+    t.history.push(event(deps, 'time_passed', 'demo', `clock moved back ${Math.round(ms / 3600000)}h`));
+    await deps.store.saveTicket(t);
+    moved.push(t.key);
+  }
+  return { moved, ...(await runReminders(deps)) };
+}
+
 function hoursBetween(a, b) {
   return (new Date(b).getTime() - new Date(a).getTime()) / 3600000;
 }
@@ -593,8 +622,7 @@ function hoursBetween(a, b) {
 // The numbers a service desk lead actually needs: how many "done" requests were really done.
 // `now` and `stepHours` add where things are stuck right now (steps waiting longer than stepHours).
 export function metrics(tickets, { now = null, stepHours = 24 } = {}) {
-  // 'not_repair' is the stored stage name for messages that weren't requests (kept for saved data).
-  const requests = tickets.filter((t) => t.stage !== 'not_repair');
+  const requests = tickets.filter((t) => t.stage !== 'not_request');
   const techSaidFixed = requests.filter((t) => t.history.some((h) => h.type === 'technician_fixed' || h.type === 'closed_in_jira') || (t.steps && !t.steps.some(pending)) || (t.steps && t.stage === 'verified'));
   const verified = requests.filter((t) => t.stage === 'verified');
   // A requester can confirm before the team presses Done (or close it themselves), so the rate is
@@ -604,7 +632,7 @@ export function metrics(tickets, { now = null, stepHours = 24 } = {}) {
   const firstTime = verified.filter((t) => t.attempts === 1);
   const unconfirmed = requests.filter((t) => t.stage === 'closed_unconfirmed');
   const open = requests.filter((t) => OPEN_STAGES.includes(t.stage));
-  const waiting = requests.filter((t) => t.stage === 'awaiting_resident');
+  const waiting = requests.filter((t) => t.stage === 'awaiting_requester');
   const times = verified.filter((t) => t.verifiedAt && t.createdAt).map((t) => hoursBetween(t.createdAt, t.verifiedAt));
   const pct = (a, b) => (b ? Math.round((a / b) * 100) : null);
   const byTeam = {};
@@ -638,9 +666,9 @@ export function metrics(tickets, { now = null, stepHours = 24 } = {}) {
     closedEarly: requests.filter((t) => t.closedEarly).length,
     reported: requests.length,
     open: open.length,
-    waitingForResident: waiting.length,
+    waitingForRequester: waiting.length,
     technicianSaidFixed: techSaidFixed.length,
-    verifiedByResident: verified.length,
+    confirmedByRequester: verified.length,
     closedUnconfirmed: unconfirmed.length,
     reopened: reopenedEver.length,
     doneThenConfirmed: doneThenConfirmed.length,

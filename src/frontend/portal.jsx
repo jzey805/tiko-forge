@@ -7,8 +7,8 @@ function steps(ticket) {
   const s = ticket.stage;
   const reached = {
     noted: true,
-    dispatched: !!ticket.technician || ['awaiting_resident', 'verified', 'closed_unconfirmed', 'reopened', 'needs_help'].includes(s),
-    fixed: ['awaiting_resident', 'verified', 'closed_unconfirmed'].includes(s),
+    dispatched: !!ticket.technician || ['awaiting_requester', 'verified', 'closed_unconfirmed', 'reopened', 'needs_help'].includes(s),
+    fixed: ['awaiting_requester', 'verified', 'closed_unconfirmed'].includes(s),
     confirmed: s === 'verified',
   };
   const order = ['noted', 'dispatched', 'fixed', 'confirmed'];
@@ -80,7 +80,7 @@ function App() {
   const answer = async (fixed) => {
     setBusy(true);
     setError(null);
-    const res = await invoke('residentAnswer', { fixed, note });
+    const res = await invoke('requesterAnswer', { fixed, note });
     setBusy(false);
     setSaying(null);
     if (res.ok) setTicket(res.data);
@@ -89,7 +89,7 @@ function App() {
 
   if (ticket === undefined && !error) return <Spinner label="Loading" />;
   if (!ticket) return <Text>Tiko is routing your request. Refresh in a moment to see who has it.</Text>;
-  if (ticket.stage === 'not_repair') return <Text>This was passed to the service desk.</Text>;
+  if (ticket.stage === 'not_request') return <Text>This was passed to the service desk.</Text>;
 
   if (ticket.steps) {
     const lead = ticket.signOff === 'lead';
@@ -115,7 +115,7 @@ function App() {
         </Text>
         {ticket.closedEarly?.kind === 'agent' && ticket.stage !== 'verified' && <SectionMessage appearance="warning" title="An AI agent marked this resolved"><Text>{`${ticket.closedEarly.by || 'An automation'} closed it. Tiko reopened it so you can check each step first.`}</Text></SectionMessage>}
         {ticket.steps.map((st) => (
-          <StepRow key={st.id} st={st} lead={lead} canAnswer={ticket.viewerIsResident} busy={busy} onAnswer={onAnswer} onMine={onMine} />
+          <StepRow key={st.id} st={st} lead={lead} canAnswer={ticket.viewerIsRequester} busy={busy} onAnswer={onAnswer} onMine={onMine} />
         ))}
         {ticket.stage === 'verified' && <SectionMessage appearance="success" title="All done"><Text>{lead ? `${ticket.approverName || 'The lead'} signed it off. Thank you.` : 'You confirmed every step. Thank you.'}</Text></SectionMessage>}
       </Stack>
@@ -128,7 +128,7 @@ function App() {
       <ProgressTracker items={steps(ticket)} label="Request progress" />
       {ticket.attempts > 1 && <Text>Attempt {ticket.attempts} — we sent it back when you told us it wasn't sorted.</Text>}
 
-      {ticket.stage === 'awaiting_resident' && ticket.viewerIsResident && !saying && (
+      {ticket.stage === 'awaiting_requester' && ticket.viewerIsRequester && !saying && (
         <Stack space="space.100">
           <Heading size="medium">Is it really sorted?</Heading>
           <Text>{ticket.closedEarly?.kind === 'agent' ? `An AI agent (${ticket.closedEarly.by || 'automation'}) marked this resolved. It only counts when you say so.` : "They say it's done. It only counts when you say so."}</Text>
@@ -138,7 +138,7 @@ function App() {
           </Inline>
         </Stack>
       )}
-      {ticket.stage === 'awaiting_resident' && ticket.viewerIsResident && saying === 'no' && (
+      {ticket.stage === 'awaiting_requester' && ticket.viewerIsRequester && saying === 'no' && (
         <Stack space="space.100">
           <Label labelFor="what">What's still missing? (optional)</Label>
           <TextArea id="what" placeholder="e.g. laptop arrived but no badge yet" onChange={(e) => setNote(e.target.value)} />
@@ -148,9 +148,9 @@ function App() {
           </Inline>
         </Stack>
       )}
-      {ticket.stage === 'awaiting_resident' && !ticket.viewerIsResident && <Text>Waiting for the person who raised this to confirm.</Text>}
+      {ticket.stage === 'awaiting_requester' && !ticket.viewerIsRequester && <Text>Waiting for the person who raised this to confirm.</Text>}
       {ticket.stage === 'verified' && <SectionMessage appearance="success" title="Done"><Text>You confirmed it's done. Thank you.</Text></SectionMessage>}
-      {ticket.stage === 'closed_unconfirmed' && ticket.viewerIsResident && (
+      {ticket.stage === 'closed_unconfirmed' && ticket.viewerIsRequester && (
         <SectionMessage appearance="warning" title="Closed — we didn't hear back">
           <Text>Not sorted? Send it back and it goes straight back to the team.</Text>
           <Button appearance="danger" isDisabled={busy} onClick={() => answer(false)}>It's not sorted</Button>

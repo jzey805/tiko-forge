@@ -72,8 +72,8 @@ function Overview({ data, reload, siteUrl }) {
   }
   const stageData = [
     { label: 'Open (with the team)', value: m.open },
-    { label: 'Waiting for the requester', value: m.waitingForResident },
-    { label: 'Confirmed by the requester', value: m.verifiedByResident },
+    { label: 'Waiting for the requester', value: m.waitingForRequester },
+    { label: 'Confirmed by the requester', value: m.confirmedByRequester },
     { label: 'Closed, never confirmed', value: m.closedUnconfirmed },
   ].filter((d) => d.value > 0);
   const teamData = Object.entries(m.byTeam || {}).map(([team, v]) => ({ team, requests: v.total }));
@@ -85,7 +85,7 @@ function Overview({ data, reload, siteUrl }) {
           {m.stuck?.length ? `${m.stuck.length} ${m.stuck.length === 1 ? 'step is' : 'steps are'} waiting longer than ${data.settings?.stepHours || 24}h: the people who have them were nudged.` : 'Nothing is stuck right now.'}
         </Text>
         <Text>
-          {m.technicianSaidFixed} requests were marked done, by teams or bots, and requesters confirmed {m.doneThenConfirmed ?? m.verifiedByResident} of them.
+          {m.technicianSaidFixed} requests were marked done, by teams or bots, and requesters confirmed {m.doneThenConfirmed ?? m.confirmedByRequester} of them.
           {m.reopened ? ` ${m.reopened} came back after a "done".` : ''}
           {m.agentClosed ? ` AI agents and bots closed ${m.agentClosed}: the people who asked confirmed ${m.agentConfirmed} and sent ${m.agentSentBack} back.` : ''}
         </Text>
@@ -96,9 +96,9 @@ function Overview({ data, reload, siteUrl }) {
         <Stat label="Raised" value={m.reported} sub={m.emergencies ? `${m.emergencies} emergency` : null} />
         <Stat label="Open now" value={m.open} />
         <Stat label="Marked done" value={m.technicianSaidFixed} />
-        <Stat label="Confirmed by requesters" value={m.verifiedByResident} sub={m.verifiedRate != null ? `${m.doneThenConfirmed} of ${m.technicianSaidFixed} "done" (${m.verifiedRate}%)` : null} strong />
+        <Stat label="Confirmed by requesters" value={m.confirmedByRequester} sub={m.verifiedRate != null ? `${m.doneThenConfirmed} of ${m.technicianSaidFixed} "done" (${m.verifiedRate}%)` : null} strong />
         <Stat label="Sent back by requesters" value={m.reopened} sub={m.firstTimeFixRate != null ? `${m.firstTimeFixRate}% done first time` : null} />
-        <Stat label="Closed, never confirmed" value={m.closedUnconfirmed} sub={m.waitingForResident ? `${m.waitingForResident} waiting now` : null} />
+        <Stat label="Closed, never confirmed" value={m.closedUnconfirmed} sub={m.waitingForRequester ? `${m.waitingForRequester} waiting now` : null} />
         <Stat label="Closed by AI agents and bots" value={m.agentClosed || 0} sub={m.agentClosed ? `${m.agentConfirmed} confirmed · ${m.agentSentBack} sent back` : 'none yet'} />
       </Inline>
       {m.stuck?.length > 0 && (
@@ -122,6 +122,9 @@ function Overview({ data, reload, siteUrl }) {
       <Inline space="space.100" alignBlock="center">
         <Button isDisabled={busy} onClick={async () => { setBusy(true); const r = await invoke('runRemindersNow'); setBusy(false); setMsg(r.ok ? `Nudged ${r.data.nudgedSteps?.length || 0} waiting steps · reminded ${r.data.reminded.length} requesters · closed unconfirmed: ${r.data.closed.length}` : r.error); reload(); }}>
           Send reminders now
+        </Button>
+        <Button isDisabled={busy} onClick={async () => { setBusy(true); const r = await invoke('letADayPass'); setBusy(false); setMsg(r.ok ? `A day passed on ${r.data.moved.length} open requests · nudged ${r.data.nudgedSteps?.length || 0} waiting steps · reminded ${r.data.reminded.length} requesters` : r.error); reload(); }}>
+          Demo: let a day pass
         </Button>
         {msg && <Text>{msg}</Text>}
       </Inline>
@@ -404,7 +407,7 @@ function App() {
         </Stack>
         <Button appearance="subtle" onClick={load}>Refresh</Button>
       </Inline>
-      <Tabs id="xiaolin-tabs">
+      <Tabs id="tiko-tabs">
         <TabList>
           <Tab>Overview</Tab>
           <Tab>Requests</Tab>

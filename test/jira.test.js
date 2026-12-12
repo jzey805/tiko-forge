@@ -225,7 +225,7 @@ test('end to end: an AI agent cannot close early; the requester confirming close
   assert.equal(fake.issue('HELP-28').status, 'Waiting for customer');
   assert.equal(fake.issue('HELP-28').props['tiko-close'].allowed, false);
 
-  await F.residentAnswer(deps, 'HELP-28', { actorId: 'emp-1', fixed: true });
+  await F.requesterAnswer(deps, 'HELP-28', { actorId: 'emp-1', fixed: true });
   assert.equal(fake.issue('HELP-28').status, 'Resolved');
   assert.equal(fake.issue('HELP-28').resolution, '11');
   assert.equal(fake.issue('HELP-28').props['tiko-close'].allowed, false, 'gate shut again after the close');
@@ -237,7 +237,7 @@ test('end to end: someone other than the requester cannot confirm, so the reques
   const deps = { jira: makeJiraClient(fake.requestJira, noSleep), store: store(settings), llmChat: null, now: () => new Date('2026-12-11T09:00:00Z') };
   await F.triageIssue(deps, 'HELP-29');
   await F.markFixed(deps, 'HELP-29', {});
-  await assert.rejects(F.residentAnswer(deps, 'HELP-29', { actorId: 'someone-else', fixed: true }));
+  await assert.rejects(F.requesterAnswer(deps, 'HELP-29', { actorId: 'someone-else', fixed: true }));
   assert.notEqual(cat[fake.issue('HELP-29').status], 'done');
 });
 

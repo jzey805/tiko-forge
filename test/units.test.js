@@ -12,11 +12,11 @@ test('dashboard: confirmed-after-done can never pass 100%, even when requesters 
   const tickets = [
     t({ stage: 'verified', history: [{ type: 'technician_fixed' }] }),
     t({ stage: 'verified' }), // the requester confirmed before anyone pressed Done
-    t({ stage: 'awaiting_resident', history: [{ type: 'technician_fixed' }] }),
+    t({ stage: 'awaiting_requester', history: [{ type: 'technician_fixed' }] }),
   ];
   const m = F.metrics(tickets);
   assert.equal(m.technicianSaidFixed, 2);
-  assert.equal(m.verifiedByResident, 2);
+  assert.equal(m.confirmedByRequester, 2);
   assert.equal(m.verifiedRate, 50);
   assert.ok(m.verifiedRate <= 100);
 });
@@ -26,7 +26,7 @@ test('dashboard: AI-agent closes are counted, and those the requester sent back 
     t({ stage: 'verified', closedEarly: { kind: 'agent' } }),
     t({ stage: 'reopened', attempts: 2, closedEarly: { kind: 'agent', sentBack: true } }),
     t({ stage: 'dispatched', closedEarly: { kind: 'person' } }),
-    t({ stage: 'not_repair' }),
+    t({ stage: 'not_request' }),
   ]);
   assert.deepEqual([m.agentClosed, m.agentConfirmed, m.agentSentBack, m.closedEarly, m.reported], [2, 1, 1, 3, 3]);
 });

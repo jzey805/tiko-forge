@@ -117,22 +117,22 @@ test('full loop: route -> done -> requester says not yet -> back to team -> done
   assert.ok(log.some((l) => l[0] === 'public' && l[2].includes('Got it')));
 
   const t2 = await F.markFixed(deps, 'XL-1', { name: 'Ana' });
-  assert.equal(t2.stage, 'awaiting_resident');
+  assert.equal(t2.stage, 'awaiting_requester');
   assert.ok(log.some((l) => l[0] === 'public' && l[2].includes('Is it really sorted')));
 
   // the assignee cannot close it; only the requester can
-  await assert.rejects(() => F.residentAnswer(deps, 'XL-1', { actorId: 'hr-1', fixed: true }), /Only the person who raised/);
+  await assert.rejects(() => F.requesterAnswer(deps, 'XL-1', { actorId: 'hr-1', fixed: true }), /Only the person who raised/);
 
-  const t3 = await F.residentAnswer(deps, 'XL-1', { actorId: 'emp-1', fixed: false, note: 'still missing 2 hours' });
+  const t3 = await F.requesterAnswer(deps, 'XL-1', { actorId: 'emp-1', fixed: false, note: 'still missing 2 hours' });
   assert.equal(t3.stage, 'reopened');
   assert.equal(t3.attempts, 2);
   assert.ok(log.some((l) => l[0] === 'transition' && l[2] === 'open'));
 
   await F.markFixed(deps, 'XL-1', { name: 'Ana' });
-  const t4 = await F.residentAnswer(deps, 'XL-1', { actorId: 'emp-1', fixed: true });
+  const t4 = await F.requesterAnswer(deps, 'XL-1', { actorId: 'emp-1', fixed: true });
   assert.equal(t4.stage, 'verified');
   const m = F.metrics([t4]);
-  assert.equal(m.verifiedByResident, 1);
+  assert.equal(m.confirmedByRequester, 1);
   assert.equal(m.firstTimeFixRate, 0);
   assert.equal(m.reopened, 1);
   assert.equal(m.byTeam.hr.total, 1);
@@ -144,10 +144,10 @@ test('close gate: shut while Tiko tracks a request, opened only around the close
   await F.triageIssue(deps, 'XL-9');
   assert.deepEqual(gate(), ['gate:false']);
   await F.markFixed(deps, 'XL-9', { name: 'Ana' });
-  await F.residentAnswer(deps, 'XL-9', { actorId: 'emp-1', fixed: false, note: 'not yet' });
+  await F.requesterAnswer(deps, 'XL-9', { actorId: 'emp-1', fixed: false, note: 'not yet' });
   assert.deepEqual(gate(), ['gate:false'], 'done and "not yet" never open the gate');
   await F.markFixed(deps, 'XL-9', { name: 'Ana' });
-  await F.residentAnswer(deps, 'XL-9', { actorId: 'emp-1', fixed: true });
+  await F.requesterAnswer(deps, 'XL-9', { actorId: 'emp-1', fixed: true });
   assert.deepEqual(gate(), ['gate:false', 'gate:true', 'close', 'gate:false'], 'opened only for the close, then shut again');
 });
 
@@ -195,13 +195,13 @@ test('non-request goes to the lead; assignee needs help raises urgency', async (
   const { deps } = fakeDeps({ issues: { 'XL-5': { summary: 'Thanks team!' }, 'XL-6': { summary: 'Desk chair is broken' } } });
   deps.llmChat = async (sys, text) => (text.includes('Thanks') ? '{"isRequest":false,"team":"general","urgency":"routine","language":"en","confidence":0.9}' : '{"isRequest":true,"team":"facilities","category":"Workplace services","urgency":"routine","language":"en","confidence":0.8}');
   const a = await F.triageIssue(deps, 'XL-5');
-  assert.equal(a.stage, 'not_repair');
+  assert.equal(a.stage, 'not_request');
   await F.triageIssue(deps, 'XL-6');
   const b = await F.needHelp(deps, 'XL-6', { name: 'Lee' }, 'replacement chair on order');
   assert.equal(b.stage, 'needs_help');
   assert.equal(b.triage.urgency, 'urgent');
   const c = await F.markFixed(deps, 'XL-6');
-  assert.equal(c.stage, 'awaiting_resident');
+  assert.equal(c.stage, 'awaiting_requester');
 });
 
 test('summary repeated in description is shown once', async () => {
@@ -223,7 +223,7 @@ test('SOP: one sentence becomes a cross-team onboarding checklist; closes only w
 
   for (const id of ['laptop', 'accounts', 'badge', 'desk', 'payroll']) await F.markStepDone(deps, 'XL-20', id, { name: 'someone' });
   let cur = await deps.store.getTicket('XL-20');
-  assert.equal(cur.stage, 'awaiting_resident');
+  assert.equal(cur.stage, 'awaiting_requester');
 
   await assert.rejects(() => F.confirmStep(deps, 'XL-20', 'laptop', { actorId: 'it-1', ok: true }), /Only the person who raised/);
   await F.confirmStep(deps, 'XL-20', 'laptop', { actorId: 'emp-1', ok: true });
@@ -241,7 +241,7 @@ test('SOP: one sentence becomes a cross-team onboarding checklist; closes only w
   assert.equal(cur.stage, 'verified');
   assert.ok(log.some((l) => l[0] === 'transition' && l[1] === 'XL-20' && l[2] === 'done'));
   const m = F.metrics([cur]);
-  assert.equal(m.verifiedByResident, 1);
+  assert.equal(m.confirmedByRequester, 1);
   assert.equal(m.reopened, 1);
 });
 
@@ -258,7 +258,7 @@ test('thanks before closing; if the workflow needs an approval, the team is told
   deps.jira.transitionTo = async (key, kind) => (kind === 'done' ? { skipped: true, steps: 1 } : {});
   await F.triageIssue(deps, 'XL-9');
   await F.markFixed(deps, 'XL-9', { name: 'Ana' });
-  const t = await F.residentAnswer(deps, 'XL-9', { actorId: 'emp-1', fixed: true });
+  const t = await F.requesterAnswer(deps, 'XL-9', { actorId: 'emp-1', fixed: true });
   assert.equal(t.stage, 'verified');
   assert.equal(t.jiraClosed, false);
   // thank-you comment first, then the transition (so a 'reopen on comment' rule can't undo it)
@@ -272,12 +272,12 @@ test('AI agent closes a request: Tiko moves it back and asks the requester; "not
   const { deps, log } = fakeDeps({ issues: { 'XL-30': { summary: 'Locked out of my account after the password reset' } } });
   await F.triageIssue(deps, 'XL-30');
   const t = await F.closedInJira(deps, 'XL-30', { actorId: 'bot-1', actorName: 'Password reset agent', actorType: 'app' });
-  assert.equal(t.stage, 'awaiting_resident');
+  assert.equal(t.stage, 'awaiting_requester');
   assert.equal(t.closedEarly.kind, 'agent');
   assert.ok(log.some((l) => l[0] === 'transition' && l[2] === 'waiting'));
   assert.ok(log.some((l) => l[0] === 'labels' && l[2] === 'tiko-agent-closed'));
   assert.ok(log.some((l) => l[0] === 'public' && l[2].includes('Password reset agent (an app account: an AI agent, a bot or an automation rule) marked XL-30 as resolved')));
-  const back = await F.residentAnswer(deps, 'XL-30', { actorId: 'emp-1', fixed: false, note: 'still locked out' });
+  const back = await F.requesterAnswer(deps, 'XL-30', { actorId: 'emp-1', fixed: false, note: 'still locked out' });
   assert.equal(back.stage, 'reopened');
   assert.equal(back.closedEarly.sentBack, true);
   const m = F.metrics([back]);
@@ -291,7 +291,7 @@ test('AI agent close confirmed by the requester counts as confirmed; the request
   const { deps } = fakeDeps({ issues: { 'XL-31': { summary: "VPN won't connect" }, 'XL-32': { summary: 'Kitchen tap on level 2 is leaking' } } });
   await F.triageIssue(deps, 'XL-31');
   await F.closedInJira(deps, 'XL-31', { actorId: 'bot-1', actorName: 'Rovo', actorType: 'app' });
-  const ok = await F.residentAnswer(deps, 'XL-31', { actorId: 'emp-1', fixed: true });
+  const ok = await F.requesterAnswer(deps, 'XL-31', { actorId: 'emp-1', fixed: true });
   assert.equal(ok.stage, 'verified');
   await F.triageIssue(deps, 'XL-32');
   const self = await F.closedInJira(deps, 'XL-32', { actorId: 'emp-1', actorName: 'Mia', actorType: 'customer' });
@@ -300,7 +300,7 @@ test('AI agent close confirmed by the requester counts as confirmed; the request
   const m = F.metrics([ok, self]);
   assert.equal(m.agentClosed, 1);
   assert.equal(m.agentConfirmed, 1);
-  assert.equal(m.verifiedByResident, 2);
+  assert.equal(m.confirmedByRequester, 2);
   // the requester closing it themselves is a confirmation, not a "done": the rate stays within 100%
   assert.equal(m.technicianSaidFixed, 1);
   assert.equal(m.doneThenConfirmed, 1);
@@ -317,7 +317,7 @@ test('a person closing an SOP request early: every open step waits for the reque
   const t = await F.closedInJira(deps, 'XL-33', { actorId: 'fac-1', actorName: 'Lee', actorType: 'atlassian' });
   assert.equal(t.closedEarly.kind, 'person');
   assert.ok(t.steps.every((x) => x.status === 'done'));
-  assert.equal(t.stage, 'awaiting_resident');
+  assert.equal(t.stage, 'awaiting_requester');
   assert.ok(log.some((l) => l[0] === 'internal' && l[2].includes('could not move it back')));
   assert.ok(log.some((l) => l[0] === 'labels' && l[2] === 'tiko-closed-early'));
 });
@@ -427,7 +427,7 @@ test('own process with the person who asked deciding: steps in order, each still
   await F.confirmStep(deps, 'XL-51', 's1', { actorId: 'emp-1', ok: true });
   await F.requesterStepDone(deps, 'XL-51', 's2', { actorId: 'emp-1' });
   t = await F.markStepDone(deps, 'XL-51', 's3', { name: 'Jo' });
-  assert.equal(t.stage, 'awaiting_resident');
+  assert.equal(t.stage, 'awaiting_requester');
   await F.confirmStep(deps, 'XL-51', 's2', { actorId: 'emp-1', ok: true });
   t = await F.confirmStep(deps, 'XL-51', 's3', { actorId: 'emp-1', ok: true });
   assert.equal(t.stage, 'verified');
@@ -463,3 +463,25 @@ test('writing a process: plain-English errors for what is missing', () => {
   assert.throws(() => normalizeProcess({ ...ok, signOff: 'lead' }, { teams: TEAM_KEYS }), /Pick the lead/);
 });
 
+
+test('demo "let a day pass": an open step is nudged at once, twice tells the lead too, and each request says it was the demo', async () => {
+  const { deps, log, settings } = fakeDeps({ issues: { 'XL-53': { summary: 'Pitch for the Acme winter campaign' } } });
+  settings.playbooks = [normalizeProcess({ ...TEMPLATES.campaign, steps: TEMPLATES.campaign.steps.slice(1, 3), lead: { accountId: 'boss' } }, { teams: TEAM_KEYS, people: { boss: 'Rae' } })];
+  await F.triageIssue(deps, 'XL-53');
+  let r = await F.letTimePass(deps, { hours: 24 });
+  assert.deepEqual(r.moved, ['XL-53']);
+  assert.deepEqual(r.nudgedSteps, ['XL-53: Three ideas']);
+  r = await F.letTimePass(deps, { hours: 24 });
+  assert.ok(log.some((l) => l[0] === 'mention' && l[2] === 'desk-1,lead'));
+  const t = await deps.store.getTicket('XL-53');
+  assert.equal(t.history.filter((h) => h.type === 'time_passed').length, 2);
+});
+
+import { upgradeTicket } from '../src/lib/upgrade.js';
+test('requests saved by early builds are read under the current stage and event names', () => {
+  const t = upgradeTicket({ stage: 'awaiting_resident', history: [{ type: 'resident_verified' }, { type: 'resident_reopened' }, { type: 'technician_fixed' }] });
+  assert.equal(t.stage, 'awaiting_requester');
+  assert.deepEqual(t.history.map((h) => h.type), ['requester_confirmed', 'requester_reopened', 'technician_fixed']);
+  assert.equal(upgradeTicket({ stage: 'not_repair', history: [] }).stage, 'not_request');
+  assert.equal(upgradeTicket(null), null);
+});

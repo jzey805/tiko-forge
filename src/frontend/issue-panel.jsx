@@ -19,7 +19,7 @@ function ContractCheck({ ticket, busy, call }) {
   const ask = async () => {
     setRovoMsg(null);
     try {
-      await rovo.open({ type: 'forge', agentKey: 'xiaolin-agent', agentName: 'Tiko', prompt: `Check the contract on ${ticket.key} and translate it` });
+      await rovo.open({ type: 'forge', agentKey: 'tiko-agent', agentName: 'Tiko', prompt: `Check the contract on ${ticket.key} and translate it` });
     } catch (e) {
       setRovoMsg(`Open Rovo and ask Tiko: "Check the contract on ${ticket.key} and translate it".`);
     }
@@ -173,12 +173,12 @@ function App() {
           </Inline>
         </Stack>
       )}
-      {ticket.closedEarly && ['awaiting_resident', 'reopened'].includes(ticket.stage) && (
+      {ticket.closedEarly && ['awaiting_requester', 'reopened'].includes(ticket.stage) && (
         <SectionMessage appearance="warning" title={ticket.closedEarly.kind === 'agent' ? 'Closed by an AI agent — not confirmed' : 'Closed before the requester confirmed'}>
           <Text>{`${ticket.closedEarly.by || 'Someone'} closed this${ticket.closedEarly.kind === 'agent' ? ' (an app: AI agent, bot or automation)' : ''}. Tiko moved it back and asked ${ticket.reporterName || 'the requester'}. Agents don't grade their own homework.`}</Text>
         </SectionMessage>
       )}
-      {ticket.stage === 'awaiting_resident' && !ticket.steps && !ticket.closedEarly && (
+      {ticket.stage === 'awaiting_requester' && !ticket.steps && !ticket.closedEarly && (
         <SectionMessage appearance="information" title="Waiting for the requester">
           <Text>You said it's done. It closes only when the requester confirms — agents (human or AI) don't grade their own homework. If they say it's not sorted, it comes straight back to you.</Text>
         </SectionMessage>

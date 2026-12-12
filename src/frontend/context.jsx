@@ -52,7 +52,7 @@ function App() {
           <Button appearance="primary" isDisabled={busy} onClick={() => call('markFixed')}>Done</Button>
         </Inline>
       )}
-      {ticket.stage === 'awaiting_resident' && <Text>Waiting for the requester to confirm. Only they can close it.</Text>}
+      {ticket.stage === 'awaiting_requester' && <Text>Waiting for the requester to confirm. Only they can close it.</Text>}
       {ticket.steps && ticket.stage !== 'verified' && <Text>Mark steps done in the Tiko panel under the description.</Text>}
     </Stack>
   );
