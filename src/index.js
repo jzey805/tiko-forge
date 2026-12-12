@@ -8,6 +8,20 @@ import { SAMPLE_PACKS, ALL_SAMPLES } from './lib/samples.js';
 import { PLAYBOOKS, TEMPLATES, normalizeProcess } from './lib/playbooks.js';
 import * as C from './lib/contract.js';
 
+// ---------------- close gate (workflow validator) ----------------
+
+const GATE_MESSAGE = 'Only the person who asked can close this request. Press Done in the Tiko panel and Tiko will ask them; it closes when they confirm.';
+
+// Jira calls this on every transition the validator is added to, whoever makes it: a person, an
+// automation rule, a bot, an AI agent, the REST API. It reads only Tiko's own storage.
+export async function closeGate(args) {
+  const key = args?.issue?.key;
+  if (!key) return { result: true };
+  const [ticket, gate] = await Promise.all([store.getTicket(key), store.getGate(key)]);
+  const result = F.closeAllowed(ticket, gate, new Date());
+  return result ? { result: true } : { result: false, errorMessage: GATE_MESSAGE };
+}
+
 // ---------------- product event triggers ----------------
 
 async function trackedProject(projectKey) {

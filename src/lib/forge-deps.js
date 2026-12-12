@@ -37,6 +37,9 @@ export const store = {
     } while (cursor && out.length < 2000);
     return out;
   },
+  // The close gate's state (see closeAllowed in flow.js). Tiko's storage, not Jira: nobody else can write it.
+  getGate: (key) => kvs.get(`gate:${key}`),
+  setGate: (key, value) => kvs.set(`gate:${key}`, value),
   getSettings: () => kvs.get('settings'),
   saveSettings: (s) => kvs.set('settings', s),
 };

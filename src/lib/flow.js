@@ -76,15 +76,30 @@ async function thankAndClose(deps, ticket, language) {
   return closed;
 }
 
-// Close gate: the issue property 'tiko-close' that Tiko's workflow validator ("Only the requester
-// closes it") reads. It is shut while Tiko tracks a request, and opened only for the moment Tiko
-// itself closes one the requester confirmed (or that went unanswered after the reminders).
+// Close gate. Tiko's workflow validator ("Only the requester closes it") is a Forge function that
+// calls closeAllowed below. The gate's state lives in Tiko's own storage, which no Jira user, rule,
+// bot or AI agent can write to: an issue property or a field could be set by anyone with edit rights.
+// The gate is shut for every request Tiko tracks, and opened only for the moment Tiko itself closes
+// one the requester confirmed (or that went unanswered after the reminders).
 // Without the validator on the workflow, Tiko still moves an early close back (closedInJira).
+export const GATE_OPEN_MS = 2 * 60 * 1000;
+
+export function closeAllowed(ticket, gate, now = new Date()) {
+  if (!ticket || ticket.stage === 'not_request') return true; // not a request Tiko tracks
+  if (!gate?.allowed || !gate.at) return false;
+  const age = new Date(now).getTime() - new Date(gate.at).getTime();
+  return age >= 0 && age < GATE_OPEN_MS;
+}
+
+async function setGate(deps, key, allowed) {
+  await safe(() => deps.store.setGate(key, { allowed, at: deps.now().toISOString() }));
+}
+
 async function moveTo(deps, key, kind) {
   if (kind !== 'done') return safe(() => deps.jira.transitionTo(key, kind));
-  await safe(() => deps.jira.setCloseGate(key, true));
+  await setGate(deps, key, true);
   const r = await safe(() => deps.jira.transitionTo(key, 'done'));
-  await safe(() => deps.jira.setCloseGate(key, false));
+  await setGate(deps, key, false);
   return r;
 }
 
@@ -167,7 +182,7 @@ export async function triageIssue(deps, issueKey, { force = false } = {}) {
     ticket.history.push(event(deps, 'triaged', 'tiko', `Process: ${pb.label} · ${ticket.steps.length} steps${ticket.ordered ? ' in order' : ''} · ${triage.urgency}`));
     if (!ticket.ordered && owner?.accountId) await safe(() => deps.jira.assign(issue.key, owner.accountId));
     await safe(() => deps.jira.addLabels(issue.key, ['tiko', `tiko-sop-${playbook}`, `tiko-${triage.urgency}`]));
-    await safe(() => deps.jira.setCloseGate(issue.key, false));
+    await setGate(deps, issue.key, false);
     await safe(() => deps.jira.internalComment(issue.key, M.internalPlaybook({ label: pb.label, steps: ticket.steps, ordered: ticket.ordered })));
     await safe(() => deps.jira.publicComment(issue.key, M.notedPlaybook({ key: issue.key, label: pb.label, zh: pb.zh, steps: ticket.steps, ordered: ticket.ordered, approverName: ticket.approver?.displayName, language: triage.language })));
     if (ticket.ordered) await handOff(deps, ticket, ticket.steps[0], null);
@@ -184,7 +199,7 @@ export async function triageIssue(deps, issueKey, { force = false } = {}) {
     ticket.history.push(event(deps, 'dispatched', 'tiko', tech.displayName || tech.accountId));
   }
   await safe(() => deps.jira.addLabels(issue.key, ['tiko', `tiko-${triage.team}`, `tiko-${triage.urgency}`]));
-  await safe(() => deps.jira.setCloseGate(issue.key, false));
+  await setGate(deps, issue.key, false);
   await safe(() => deps.jira.internalComment(issue.key, M.internalTriage(triage)));
   const noted = M.noted({ key: issue.key, team: triage.team, category: triage.category, urgency: triage.urgency, assigneeName: tech?.displayName, language: triage.language });
   const notice = triage.urgency === 'emergency' ? `\n\n${M.emergencyNotice(triage.language)}` : '';

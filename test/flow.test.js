@@ -27,7 +27,6 @@ function fakeDeps({ llm = null, issues = {} } = {}) {
     assign: async (key, id) => log.push(['assign', key, id]),
     addLabels: async (key, labels) => log.push(['labels', key, labels.join(',')]),
     transitionTo: async (key, kind) => log.push(['transition', key, kind]),
-    setCloseGate: async (key, allowed) => log.push(['gate', key, allowed]),
     letRulesRun: async () => log.push(['wait-for-rules']),
     mentionNote: async (key, text, ids) => log.push(['mention', key, ids.join(','), text]),
   };
@@ -36,6 +35,8 @@ function fakeDeps({ llm = null, issues = {} } = {}) {
     saveTicket: async (t) => tickets.set(t.key, structuredClone(t)),
     listTickets: async () => [...tickets.values()].map((t) => structuredClone(t)),
     getSettings: async () => settings,
+    getGate: async () => null,
+    setGate: async (key, v) => log.push(['gate', key, v.allowed]),
   };
   return { deps: { jira, store, llmChat: llm, now: () => clock }, log, settings, advance: (h) => (clock = new Date(clock.getTime() + h * 3600000)) };
 }
@@ -547,4 +548,15 @@ test('after the thank-you, Tiko lets a "reopen on comment" rule run before it cl
   const iWait = log.findIndex((l, i) => i > iThanks && l[0] === 'wait-for-rules');
   const iClose = log.findIndex((l, i) => i > iThanks && l[0] === 'transition' && l[2] === 'done');
   assert.ok(iThanks >= 0 && iWait > iThanks && iClose > iWait, JSON.stringify(log.slice(iThanks)));
+});
+
+test('close gate: only requests Tiko tracks are gated, and only Tiko opens it, for two minutes', () => {
+  const at = new Date('2026-12-12T10:00:00Z');
+  const tracked = { stage: 'awaiting_requester' };
+  assert.equal(F.closeAllowed(null, null, at), true, 'not a request Tiko tracks');
+  assert.equal(F.closeAllowed({ stage: 'not_request' }, null, at), true);
+  assert.equal(F.closeAllowed(tracked, null, at), false, 'tracked, gate never opened (also older requests)');
+  assert.equal(F.closeAllowed(tracked, { allowed: false, at: at.toISOString() }, at), false);
+  assert.equal(F.closeAllowed(tracked, { allowed: true, at: '2026-12-12T09:59:30Z' }, at), true, 'Tiko opened it 30 s ago');
+  assert.equal(F.closeAllowed(tracked, { allowed: true, at: '2026-12-12T09:57:00Z' }, at), false, 'left open too long: shut');
 });

@@ -1,6 +1,6 @@
 // The real Jira adapter (src/lib/jira.js) against an in-memory fake of the Jira REST API.
-// The fake enforces Tiko's workflow validator the way manifest.yml declares it:
-//   issue.properties['tiko-close']?.allowed != false
+// The fake enforces Tiko's workflow validator the way the real one works: Jira asks Tiko's close-gate
+// function (closeAllowed over Tiko's own storage), whoever makes the transition.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeJiraClient, adfToText } from '../src/lib/jira.js';
@@ -36,7 +36,8 @@ const FACILITIES_FLOW = {
   Review: [{ id: '5', name: 'Decline', to: to('Declined') }, { id: '6', name: 'Resolve', to: to('Resolved') }],
 };
 
-function fakeJira({ flow = IT_FLOW, validator = true, jsmComments = true, reopenOnce = false } = {}) {
+// validator: a function (key) => allowed, like Tiko's close-gate function, or false for no validator.
+function fakeJira({ flow = IT_FLOW, validator = false, jsmComments = true, reopenOnce = false } = {}) {
   const issues = {};
   const calls = [];
   const res = (status, body) => new Response(body == null ? null : JSON.stringify(body), { status });
@@ -49,7 +50,7 @@ function fakeJira({ flow = IT_FLOW, validator = true, jsmComments = true, reopen
     const t = (flow[i.status] || []).find((x) => x.id === id);
     if (!t) return res(400, { errorMessages: ['Transition not available'] });
     for (const [f, spec] of Object.entries(t.fields || {})) if (spec.required && !fields?.[f]) return res(400, { errors: { [f]: 'required' } });
-    if (validator && cat[t.to.name] === 'done' && i.props['tiko-close']?.allowed === false) {
+    if (validator && cat[t.to.name] === 'done' && !validator(key)) {
       return res(400, { errorMessages: ['Only the person who asked can close this request.'] });
     }
     i.status = t.to.name;
@@ -159,20 +160,11 @@ test('adapter: "waiting" and "open" pick the matching status', async () => {
 });
 
 test('adapter: with the gate shut, the validator refuses the close and Tiko does not get round it', async () => {
-  const fake = fakeJira();
+  const fake = fakeJira({ validator: () => false });
   const jira = makeJiraClient(fake.requestJira, noSleep);
-  await jira.setCloseGate('HELP-5', false);
   const r = await jira.transitionTo('HELP-5', 'done');
   assert.equal(r.skipped, true);
   assert.notEqual(cat[fake.issue('HELP-5').status], 'done');
-});
-
-test('adapter: setCloseGate stores the flag the validator reads, and throws when Jira refuses', async () => {
-  const fake = fakeJira();
-  await makeJiraClient(fake.requestJira, noSleep).setCloseGate('HELP-6', false);
-  assert.equal(fake.issue('HELP-6').props['tiko-close'].allowed, false);
-  const refusing = makeJiraClient(async () => new Response('{}', { status: 403 }), noSleep);
-  await assert.rejects(refusing.setCloseGate('HELP-6', true), /close gate failed: 403/);
 });
 
 test('adapter: comments go through JSM first; on a plain Jira issue an internal note stays internal', async () => {
@@ -199,7 +191,12 @@ test('adapter: getIssue turns the description into plain text and reads the repo
 // End to end: Tiko's real flow + real adapter + fake Jira with the validator on.
 function store(settings) {
   const tickets = new Map();
+  const gates = new Map();
   return {
+    // What Jira's call to Tiko's close-gate function sees (sync, for the fake Jira).
+    allows: (key, now) => F.closeAllowed(tickets.get(key), gates.get(key), now),
+    getGate: async (k) => gates.get(k) ?? null,
+    setGate: async (k, v) => gates.set(k, structuredClone(v)),
     getTicket: async (k) => (tickets.has(k) ? structuredClone(tickets.get(k)) : null),
     saveTicket: async (t) => tickets.set(t.key, structuredClone(t)),
     listTickets: async () => [...tickets.values()].map((t) => structuredClone(t)),
@@ -208,12 +205,14 @@ function store(settings) {
 }
 
 test('end to end: an AI agent cannot close early; the requester confirming closes it', async () => {
-  const fake = fakeJira();
   const settings = { technicians: { hr: { accountId: 'hr-1', displayName: 'Ana (People)' } }, managerAccountId: 'lead', reminderHours: 24, maxReminders: 2 };
-  const deps = { jira: makeJiraClient(fake.requestJira, noSleep), store: store(settings), llmChat: null, now: () => new Date('2026-12-11T09:00:00Z') };
+  const now = () => new Date('2026-12-11T09:00:00Z');
+  const st = store(settings);
+  const fake = fakeJira({ validator: (key) => st.allows(key, now()) });
+  const deps = { jira: makeJiraClient(fake.requestJira, noSleep), store: st, llmChat: null, now };
 
   await F.triageIssue(deps, 'HELP-28');
-  assert.equal(fake.issue('HELP-28').props['tiko-close'].allowed, false);
+  assert.equal((await st.getGate('HELP-28')).allowed, false);
   assert.equal(fake.issue('HELP-28').assignee, 'hr-1');
 
   // An agent (or a rule, a bot, a person) tries to close it through the REST API.
@@ -223,18 +222,34 @@ test('end to end: an AI agent cannot close early; the requester confirming close
 
   await F.markFixed(deps, 'HELP-28', { name: 'Ana (People)' });
   assert.equal(fake.issue('HELP-28').status, 'Waiting for customer');
-  assert.equal(fake.issue('HELP-28').props['tiko-close'].allowed, false);
+  assert.equal((await st.getGate('HELP-28')).allowed, false);
 
   await F.requesterAnswer(deps, 'HELP-28', { actorId: 'emp-1', fixed: true });
   assert.equal(fake.issue('HELP-28').status, 'Resolved');
   assert.equal(fake.issue('HELP-28').resolution, '11');
-  assert.equal(fake.issue('HELP-28').props['tiko-close'].allowed, false, 'gate shut again after the close');
+  assert.equal((await st.getGate('HELP-28')).allowed, false, 'gate shut again after the close');
+});
+
+test('end to end: the gate lives in Tiko\'s storage, so anyone with edit rights cannot open it', async () => {
+  const settings = { technicians: {}, reminderHours: 24, maxReminders: 2 };
+  const now = () => new Date('2026-12-11T09:00:00Z');
+  const st = store(settings);
+  const fake = fakeJira({ validator: (key) => st.allows(key, now()) });
+  const deps = { jira: makeJiraClient(fake.requestJira, noSleep), store: st, llmChat: null, now };
+  await F.triageIssue(deps, 'HELP-40');
+  // An agent with edit rights writes what the old validator read, then tries to close.
+  const put = await fake.requestJira('/rest/api/3/issue/HELP-40/properties/tiko-close', { method: 'PUT', body: JSON.stringify({ allowed: true, at: now().toISOString() }) });
+  assert.ok(put.ok);
+  assert.equal(fake.transition('HELP-40', '21', { resolution: { id: '11' } }).status, 400);
+  assert.equal(fake.issue('HELP-40').status, 'Open');
 });
 
 test('end to end: someone other than the requester cannot confirm, so the request stays open', async () => {
-  const fake = fakeJira();
   const settings = { technicians: {}, reminderHours: 24, maxReminders: 2 };
-  const deps = { jira: makeJiraClient(fake.requestJira, noSleep), store: store(settings), llmChat: null, now: () => new Date('2026-12-11T09:00:00Z') };
+  const now = () => new Date('2026-12-11T09:00:00Z');
+  const st = store(settings);
+  const fake = fakeJira({ validator: (key) => st.allows(key, now()) });
+  const deps = { jira: makeJiraClient(fake.requestJira, noSleep), store: st, llmChat: null, now };
   await F.triageIssue(deps, 'HELP-29');
   await F.markFixed(deps, 'HELP-29', {});
   await assert.rejects(F.requesterAnswer(deps, 'HELP-29', { actorId: 'someone-else', fixed: true }));
