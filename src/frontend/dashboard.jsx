@@ -407,7 +407,7 @@ function App() {
     <Stack space="space.200">
       <Inline spread="space-between" alignBlock="center">
         <Stack space="space.050">
-          <Text>Chat is for ideas, not for chasing. Every step knows whose turn it is, and a request closes only when the person who decides says it's done.</Text>
+          <Text>An AI agent can say it's done. Only the person who asked can close it. Every step knows whose turn it is, so nobody has to chase.</Text>
         </Stack>
         <Button appearance="subtle" onClick={load}>Refresh</Button>
       </Inline>
