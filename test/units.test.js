@@ -63,3 +63,17 @@ test('the requester is asked in their own language, and the attempt number is sh
   assert.match(askRequester({ key: 'XL-5', assigneeName: 'Ana', attempt: 2, language: 'en' }), /Ana says XL-5 is done \(attempt 2\)/);
   assert.match(askRequester({ key: 'XL-6', attempt: 1, language: 'zh' }), /真的好了吗/);
 });
+
+test('dashboard: the confirmed card agrees with the banner and counts early confirmations apart', async () => {
+  const { confirmedSub } = await import('../src/frontend/confirmed.js');
+  const tickets = [
+    t({ stage: 'verified', history: [{ type: 'technician_fixed' }] }),
+    t({ stage: 'verified' }), // confirmed before anyone pressed Done
+    t({ stage: 'awaiting_requester', history: [{ type: 'technician_fixed' }] }),
+  ];
+  const m = F.metrics(tickets);
+  assert.equal(m.doneThenConfirmed, 1); // the card's big number, same as the banner's "confirmed 1 of them"
+  assert.equal(confirmedSub(m), 'of 2 marked done (50%) · 1 more confirmed before done');
+  assert.equal(confirmedSub(F.metrics([tickets[0]])), 'of 1 marked done (100%)');
+  assert.equal(confirmedSub(F.metrics([])), null);
+});

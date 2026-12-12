@@ -5,6 +5,7 @@ import ForgeReconciler, {
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { UrgencyLozenge, StageLozenge, when } from './shared.jsx';
+import { confirmedSub } from './confirmed.js';
 
 const tile = xcss({ padding: 'space.200', borderRadius: 'border.radius.200', backgroundColor: 'color.background.neutral.subtle' });
 const stepBox = xcss({ padding: 'space.150', borderRadius: 'border.radius.100', borderColor: 'color.border', borderWidth: 'border.width', borderStyle: 'solid' });
@@ -96,7 +97,7 @@ function Overview({ data, reload, siteUrl }) {
         <Stat label="Raised" value={m.reported} sub={m.emergencies ? `${m.emergencies} emergency` : null} />
         <Stat label="Open now" value={m.open} />
         <Stat label="Marked done" value={m.technicianSaidFixed} />
-        <Stat label="Confirmed by requesters" value={m.confirmedByRequester} sub={m.verifiedRate != null ? `${m.doneThenConfirmed} of ${m.technicianSaidFixed} "done" (${m.verifiedRate}%)` : null} strong />
+        <Stat label="Confirmed by requesters" value={m.doneThenConfirmed ?? m.confirmedByRequester} sub={confirmedSub(m)} strong />
         <Stat label="Sent back by requesters" value={m.reopened} sub={m.firstTimeFixRate != null ? `${m.firstTimeFixRate}% done first time` : null} />
         <Stat label="Closed, never confirmed" value={m.closedUnconfirmed} sub={m.waitingForRequester ? `${m.waitingForRequester} waiting now` : null} />
         <Stat label="Closed by AI agents and bots" value={m.agentClosed || 0} sub={m.agentClosed ? `${m.agentConfirmed} confirmed · ${m.agentSentBack} sent back` : 'none yet'} />
