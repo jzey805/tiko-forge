@@ -559,6 +559,9 @@ test('close gate: only requests Tiko tracks are gated, and only Tiko opens it, f
   assert.equal(F.closeAllowed(tracked, { allowed: false, at: at.toISOString() }, at), false);
   assert.equal(F.closeAllowed(tracked, { allowed: true, at: '2026-12-12T09:59:30Z' }, at), true, 'Tiko opened it 30 s ago');
   assert.equal(F.closeAllowed(tracked, { allowed: true, at: '2026-12-12T09:57:00Z' }, at), false, 'left open too long: shut');
+  const mine = { stage: 'awaiting_requester', reporterId: 'emp-1', signOff: 'requester' };
+  assert.equal(F.closeAllowed(mine, null, at, F.deciderId(mine)), true, 'the person who asked may close it: that is their yes');
+  assert.equal(F.closeAllowed(mine, null, at, 'someone-else'), false);
 });
 
 test('a confirmed request gets the label tiko-confirmed, so JQL can find it; a sent-back one does not', async () => {

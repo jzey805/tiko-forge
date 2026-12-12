@@ -20,6 +20,9 @@ modules:
     - key: tiko-reminders
       function: on-schedule
       interval: hour
+    - key: tiko-ask-queue
+      function: on-ask-queue
+      interval: fiveMinute
   llm:
     - key: tiko-llm
       model:
@@ -251,6 +254,8 @@ modules:
       handler: index.onIssueUpdated
     - key: on-schedule
       handler: index.onSchedule
+    - key: on-ask-queue
+      handler: index.onAskQueue
     - key: ui-resolver
       handler: index.ui
     - key: act-report

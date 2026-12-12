@@ -40,6 +40,13 @@ export const store = {
   // The close gate's state (see closeAllowed in flow.js). Tiko's storage, not Jira: nobody else can write it.
   getGate: (key) => kvs.get(`gate:${key}`),
   setGate: (key, value) => kvs.set(`gate:${key}`, value),
+  // A close the gate refused: someone said "done". Picked up within five minutes (onAskQueue).
+  addAsk: (key, value) => kvs.set(`ask:${key}`, value),
+  deleteAsk: (key) => kvs.delete(`ask:${key}`),
+  async listAsks() {
+    const page = await kvs.query().where('key', WhereConditions.beginsWith('ask:')).limit(50).getMany();
+    return page.results.map((r) => ({ key: r.key.slice(4), ...r.value }));
+  },
   getSettings: () => kvs.get('settings'),
   saveSettings: (s) => kvs.set('settings', s),
 };

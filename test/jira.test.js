@@ -288,3 +288,34 @@ test('adapter: a hand-off note @mentions the person, stays internal, and keeps t
   assert.match(c.text, /Your turn: "Budget agreed"/);
 });
 
+
+test('end to end: an AI agent\'s refused close still counts as "it says done": Tiko asks the requester', async () => {
+  const settings = { technicians: {}, reminderHours: 24, maxReminders: 2 };
+  const now = () => new Date('2026-12-12T09:00:00Z');
+  const st = store(settings);
+  const refusedBy = [];
+  const fake = fakeJira({ validator: (key) => st.allows(key, now()) || (refusedBy.push(key), false) });
+  const deps = { jira: makeJiraClient(fake.requestJira, noSleep), store: st, llmChat: null, now };
+  await F.triageIssue(deps, 'HELP-41');
+
+  assert.equal(fake.transition('HELP-41', '21', { resolution: { id: '11' } }).status, 400);
+  assert.deepEqual(refusedBy, ['HELP-41']);
+  // What Tiko's ask queue does a few minutes after the refusal: ask the requester.
+  const t = await F.closedInJira(deps, 'HELP-41', { actorId: 'bot-1', actorName: 'Resolver bot', actorType: 'app', refused: true });
+  assert.equal(t.stage, 'awaiting_requester');
+  assert.equal(t.closedEarly.kind, 'agent');
+  assert.equal(fake.issue('HELP-41').status, 'Waiting for customer');
+  assert.ok(fake.issue('HELP-41').labels.includes('tiko-agent-closed'));
+  assert.ok(fake.issue('HELP-41').comments.some((c) => /tried to close this/.test(JSON.stringify(c))));
+
+  // A second refused try while Tiko is already asking changes nothing.
+  assert.deepEqual(await F.closedInJira(deps, 'HELP-41', { actorId: 'bot-1', actorType: 'app', refused: true }), { ignored: 'already asking' });
+
+  // The requester says yes: Tiko closes it, and it counts as an AI agent's close the requester accepted.
+  await F.requesterAnswer(deps, 'HELP-41', { actorId: 'emp-1', fixed: true });
+  assert.equal(fake.issue('HELP-41').status, 'Resolved');
+  assert.ok(fake.issue('HELP-41').labels.includes('tiko-confirmed'));
+  const m = F.metrics(await st.listTickets());
+  assert.equal(m.agentClosed, 1);
+  assert.equal(m.agentConfirmed, 1);
+});

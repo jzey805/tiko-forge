@@ -79,7 +79,8 @@ async function thankAndClose(deps, ticket, language) {
   return closed;
 }
 
-// Close gate. Tiko's workflow validator ("Only the requester closes it") is a Forge function that
+// Close gate. When it refuses someone (a person, a rule, a bot, an AI agent), that is still them saying
+// "done": Tiko asks the requester (closedInJira with refused, from the ask queue in index.js). Tiko's workflow validator ("Only the requester closes it") is a Forge function that
 // calls closeAllowed below. The gate's state lives in Tiko's own storage, which no Jira user, rule,
 // bot or AI agent can write to: an issue property or a field could be set by anyone with edit rights.
 // The gate is shut for every request Tiko tracks, and opened only for the moment Tiko itself closes
@@ -87,8 +88,9 @@ async function thankAndClose(deps, ticket, language) {
 // Without the validator on the workflow, Tiko still moves an early close back (closedInJira).
 export const GATE_OPEN_MS = 2 * 60 * 1000;
 
-export function closeAllowed(ticket, gate, now = new Date()) {
+export function closeAllowed(ticket, gate, now = new Date(), actorId = null) {
   if (!ticket || ticket.stage === 'not_request') return true; // not a request Tiko tracks
+  if (actorId && actorId === deciderId(ticket)) return true; // the person who asked closing it is their yes
   if (!gate?.allowed || !gate.at) return false;
   const age = new Date(now).getTime() - new Date(gate.at).getTime();
   return age >= 0 && age < GATE_OPEN_MS;
@@ -240,10 +242,12 @@ export async function markFixed(deps, issueKey, actor = {}) {
 // The request reached a done status in Jira, and not through Tiko (Tiko's own changes don't trigger
 // this). If the requester closed it themselves, that is their confirmation. Anyone else, and above all
 // an AI agent or automation, has only said "done": Tiko moves it back to waiting and asks the requester.
-export async function closedInJira(deps, issueKey, { actorId, actorName, actorType } = {}) {
+export async function closedInJira(deps, issueKey, { actorId, actorName, actorType, refused = false } = {}) {
   const ticket = await deps.store.getTicket(issueKey);
   if (!ticket) return { ignored: 'not tracked' };
   if (['verified', 'closed_unconfirmed', 'not_request'].includes(ticket.stage)) return { ignored: `stage ${ticket.stage}` };
+  // Jira refused the close and Tiko is already asking the requester: nothing new to ask.
+  if (refused && ticket.stage === 'awaiting_requester') return { ignored: 'already asking' };
   const kind = closerKind(ticket, { actorId, actorType });
   const now = deps.now().toISOString();
   if (kind === 'requester') {
@@ -254,8 +258,9 @@ export async function closedInJira(deps, issueKey, { actorId, actorName, actorTy
     await deps.store.saveTicket(ticket);
     return ticket;
   }
-  ticket.closedEarly = { by: actorName || null, kind, at: now, sentBack: false };
-  ticket.history.push(event(deps, 'closed_in_jira', actorName || (kind === 'agent' ? 'an app' : 'someone'), kind === 'agent' ? 'AI agent / automation' : 'before the requester confirmed'));
+  ticket.closedEarly = { by: actorName || null, kind, at: now, sentBack: false, refused };
+  const how = refused ? 'tried to close it; Jira refused' : kind === 'agent' ? 'AI agent / automation' : 'before the requester confirmed';
+  ticket.history.push(event(deps, 'closed_in_jira', actorName || (kind === 'agent' ? 'an app' : 'someone'), kind === 'agent' && refused ? `AI agent / automation ${how}` : how));
   if (ticket.steps) {
     for (const x of ticket.steps) if (pending(x)) { x.status = 'done'; x.doneAt = now; }
   }
@@ -273,7 +278,7 @@ export async function closedInJira(deps, issueKey, { actorId, actorName, actorTy
     if (movedBack) await moveTo(deps, issueKey, 'waiting');
   }
   await safe(() => deps.jira.addLabels(issueKey, [kind === 'agent' ? 'tiko-agent-closed' : 'tiko-closed-early']));
-  await safe(() => deps.jira.internalComment(issueKey, M.internalClosedEarly({ closerName: actorName, kind, movedBack })));
+  await safe(() => deps.jira.internalComment(issueKey, M.internalClosedEarly({ closerName: actorName, kind, movedBack, refused })));
   await safe(() => deps.jira.publicComment(issueKey, M.askAfterClose({ key: issueKey, closerName: actorName, kind, language: ticket.triage.language })));
   await deps.store.saveTicket(ticket);
   return ticket;

@@ -54,8 +54,9 @@ export function askAfterClose({ key, closerName, kind, language }) {
   return `${who} marked ${key} as resolved.\nIs it actually sorted? Tiko won't count it as done until you say so.\nTap "Yes, it's sorted" or "No, not yet" on the portal, or just reply to this message.\n${SIGN.en}`;
 }
 
-export function internalClosedEarly({ closerName, kind, movedBack }) {
+export function internalClosedEarly({ closerName, kind, movedBack, refused = false }) {
   const who = kind === 'agent' ? `${closerName || 'An app'} (an app account: an AI agent, a bot or an automation rule)` : (closerName || 'Someone');
+  if (refused) return `${who} tried to close this before the requester confirmed it. Jira refused (Tiko's workflow validator), and Tiko has asked the requester instead: it only counts as done when they say so.`;
   return `${who} closed this before the requester confirmed it. ${movedBack ? 'Tiko moved it back out of Done and asked the requester' : 'Tiko could not move it back in this workflow, but is asking the requester'}: it only counts as done when they say so. Add Tiko's workflow validator to the Done transition and Jira will refuse closes like this one.`;
 }
 

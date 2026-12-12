@@ -10,17 +10,53 @@ import * as C from './lib/contract.js';
 
 // ---------------- close gate (workflow validator) ----------------
 
-const GATE_MESSAGE = 'Only the person who asked can close this request. Press Done in the Tiko panel and Tiko will ask them; it closes when they confirm.';
+const GATE_MESSAGE = "Only the person who asked can close this request. Tiko will ask them whether it's sorted; it closes when they say yes.";
 
 // Jira calls this on every transition the validator is added to, whoever makes it: a person, an
-// automation rule, a bot, an AI agent, the REST API. It reads only Tiko's own storage.
+// automation rule, a bot, an AI agent, the REST API. It reads only Tiko's own storage. A refused close
+// is still someone saying "done", so Tiko will ask the requester. A validator must answer fast and
+// can't write to the request Jira is moving, so it only leaves a note; onAskQueue does the asking.
 export async function closeGate(args) {
   const key = args?.issue?.key;
   if (!key) return { result: true };
+  const actorId = args?.user?.accountId || null;
   const [ticket, gate] = await Promise.all([store.getTicket(key), store.getGate(key)]);
-  const result = F.closeAllowed(ticket, gate, new Date());
-  return result ? { result: true } : { result: false, errorMessage: GATE_MESSAGE };
+  if (F.closeAllowed(ticket, gate, new Date(), actorId)) return { result: true };
+  try {
+    await store.addAsk(key, { actorId, at: new Date().toISOString() });
+  } catch (e) {
+    console.error('close gate: could not note the ask', e?.message);
+  }
+  return { result: false, errorMessage: GATE_MESSAGE };
 }
+
+// Every five minutes: for each close the gate refused, ask the requester (and move the request to
+// waiting for them). Tiko's own refused closes are dropped.
+export async function onAskQueue() {
+  const me = await appAccountId();
+  const asks = await store.listAsks();
+  if (asks.length) console.log(`ask queue: ${asks.map((a) => a.key).join(', ')}`);
+  for (const { key, actorId } of asks) {
+    try {
+      if (!actorId || actorId !== me) {
+        const r = await F.closedInJira(deps('app'), key, { actorId, ...(await whoIs(actorId)), refused: true });
+        if (r?.ignored) console.log(`ask queue: ${key} ${r.ignored}`);
+      }
+    } catch (e) {
+      console.error('ask queue', key, e?.message);
+    }
+    await store.deleteAsk(key);
+  }
+}
+
+async function whoIs(accountId) {
+  if (!accountId) return { actorName: null, actorType: null };
+  const u = await api.asApp().requestJira(route`/rest/api/3/user?accountId=${accountId}`, { headers: { Accept: 'application/json' } });
+  if (!u.ok) return { actorName: null, actorType: null };
+  const j = await u.json();
+  return { actorName: j.displayName || null, actorType: j.accountType || null };
+}
+
 
 // ---------------- product event triggers ----------------
 
@@ -63,17 +99,7 @@ export async function onIssueUpdated(event) {
   const res = await api.asApp().requestJira(route`/rest/api/3/issue/${key}?fields=status`, { headers: { Accept: 'application/json' } });
   if (!res.ok) return;
   if ((await res.json()).fields?.status?.statusCategory?.key !== 'done') return;
-  let actorName = null;
-  let actorType = null;
-  if (actorId) {
-    const u = await api.asApp().requestJira(route`/rest/api/3/user?accountId=${actorId}`, { headers: { Accept: 'application/json' } });
-    if (u.ok) {
-      const j = await u.json();
-      actorName = j.displayName || null;
-      actorType = j.accountType || null;
-    }
-  }
-  await F.closedInJira(deps('app'), key, { actorId, actorName, actorType });
+  await F.closedInJira(deps('app'), key, { actorId, ...(await whoIs(actorId)) });
 }
 
 export async function onSchedule() {
