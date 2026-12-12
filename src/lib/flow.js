@@ -63,7 +63,10 @@ function pickTechnician(settings, team) {
 // Tiko can't take (an approval, a required field), so the requester is told the truth.
 // The thank-you comment goes BEFORE the transition: many service projects have a rule that
 // reopens a done request when a comment arrives, which would undo the requester's confirmation.
+// The label tiko-confirmed makes "the person who asked said yes" searchable in JQL, e.g.
+// labels = tiko-agent-closed AND labels = tiko-confirmed: an AI agent's closes the requester accepted.
 async function thankAndClose(deps, ticket, language) {
+  await safe(() => deps.jira.addLabels(ticket.key, ['tiko-confirmed']));
   await safe(() => deps.jira.publicComment(ticket.key, M.thanksVerified({ key: ticket.key, language })));
   await safe(() => deps.jira.letRulesRun?.());
   const r = await moveTo(deps, ticket.key, 'done');

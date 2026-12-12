@@ -560,3 +560,14 @@ test('close gate: only requests Tiko tracks are gated, and only Tiko opens it, f
   assert.equal(F.closeAllowed(tracked, { allowed: true, at: '2026-12-12T09:59:30Z' }, at), true, 'Tiko opened it 30 s ago');
   assert.equal(F.closeAllowed(tracked, { allowed: true, at: '2026-12-12T09:57:00Z' }, at), false, 'left open too long: shut');
 });
+
+test('a confirmed request gets the label tiko-confirmed, so JQL can find it; a sent-back one does not', async () => {
+  const { deps, log } = fakeDeps({ issues: { 'HELP-1': { summary: "My payslip is missing last month's overtime" } } });
+  await F.triageIssue(deps, 'HELP-1');
+  await F.markFixed(deps, 'HELP-1', { name: 'Ana' });
+  await F.requesterAnswer(deps, 'HELP-1', { actorId: 'emp-1', fixed: false, note: 'still broken' });
+  assert.ok(!log.some((l) => l[0] === 'labels' && l[2]?.includes?.('tiko-confirmed')));
+  await F.markFixed(deps, 'HELP-1', { name: 'Ana' });
+  await F.requesterAnswer(deps, 'HELP-1', { actorId: 'emp-1', fixed: true });
+  assert.ok(log.some((l) => l[0] === 'labels' && l[1] === 'HELP-1' && l[2].includes('tiko-confirmed')));
+});
