@@ -58,6 +58,9 @@ modules:
         function: ui-resolver
       render: native
       title: Is it done?
+      # Portal-only customers have no Jira licence: without this they never see the panel.
+      unlicensedAccess:
+        - customer
   jira:globalPage:
     - key: tiko-dashboard
       resource: dashboard
