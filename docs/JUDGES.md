@@ -4,6 +4,8 @@
 
 **The 12-minute path:** 1 Install → 3 Set up (**include 3.6, the validator**) → **6c** a bot tries to close a request and Jira refuses (1 min) → **4** the requester says "not yet", then "yes" (3 min) → **5b** steps 1–4, a team's own process handed from step to step (3 min). Skip section 2 if you already have a service project (it adds 2 minutes). Everything else is optional and adds about 15 minutes.
 
+**Or follow it inside the app:** Apps → Tiko → **Overview** shows *Try Tiko in four steps*, with the buttons for steps 2 and 3, and ticks each step off as it really happens.
+
 **What it does:** employees say what they need in one sentence (the rules read English and Chinese best). Tiko works out the team (IT, People/HR, Finance, Legal, Facilities), the kind of request and the urgency, then assigns it. The assignee gets two buttons: **Done** and **Need help**. **The request does not close when the assignee taps Done.** Tiko asks the person who raised it first. "Yes" closes it. "Not yet" sends it straight back and counts the attempt.
 
 **Needs:** an Atlassian Cloud site with **Jira Service Management**, and you as **site admin**. Rovo is optional: only the Rovo agent and MCP tools (sections 6, 6b, 7) need it. Everything else (triage, buttons, portal confirmation, dashboard) works without it.

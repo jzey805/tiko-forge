@@ -247,7 +247,17 @@ resolver.define('getDashboard', wrap(async () => {
   const tickets = await store.listTickets();
   tickets.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   const settings = { ...F.DEFAULT_SETTINGS, ...((await store.getSettings()) || {}) };
-  return { metrics: F.metrics(tickets, { now: new Date(), stepHours: settings.stepHours, rushHours: settings.rushHours }), tickets: tickets.slice(0, 200).map((t) => publicTicket(t)), settings };
+  // The front page's "Try Tiko in four steps" list: each step is ticked from what really happened.
+  const sampleKeys = (await kvs.get('meta:sampleKeys')) || [];
+  const byAgent = tickets.filter((t) => t.closedEarly?.kind === 'agent');
+  const answered = byAgent.find((t) => t.stage === 'verified' || t.closedEarly.sentBack);
+  const firstSteps = {
+    setUp: !!settings.projectKey,
+    examples: sampleKeys.length > 0,
+    bot: byAgent[0] ? { key: byAgent[0].key, refused: !!byAgent[0].closedEarly.refused } : null,
+    answered: answered ? { key: answered.key, yes: answered.stage === 'verified' && !answered.closedEarly.sentBack } : null,
+  };
+  return { metrics: F.metrics(tickets, { now: new Date(), stepHours: settings.stepHours, rushHours: settings.rushHours }), tickets: tickets.slice(0, 200).map((t) => publicTicket(t)), settings, firstSteps };
 }));
 
 resolver.define('getSetup', wrap(async () => {

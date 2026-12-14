@@ -55,6 +55,59 @@ function ExamplesTable() {
   return <DynamicTable head={head} rows={rows} />;
 }
 
+function FirstSteps({ steps, reload, siteUrl }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  if (!steps) return null;
+  const done = [steps.setUp, steps.examples, !!steps.bot, !!steps.answered];
+  const count = done.filter(Boolean).length;
+  const run = async (name, payload, ok) => {
+    setBusy(true);
+    setMsg({ appearance: 'information', text: name === 'createSamples' ? 'Creating 18 example requests and routing them. About a minute; keep this page open.' : 'The bot is trying to close an example request…' });
+    const r = await invoke(name, payload);
+    setBusy(false);
+    setMsg(r.ok ? { appearance: 'success', text: ok(r.data) } : { appearance: 'error', text: r.error });
+    reload();
+  };
+  const tick = (i) => (done[i] ? <Lozenge appearance="success">Done</Lozenge> : <Lozenge>{`Step ${i + 1}`}</Lozenge>);
+  const open = (key) => (siteUrl ? <Link href={`${siteUrl}/browse/${key}`} openNewTab>{key}</Link> : <Text>{key}</Text>);
+  return (
+    <Box xcss={xcss({ borderColor: 'color.border', borderWidth: 'border.width', borderStyle: 'solid', borderRadius: 'border.radius', padding: 'space.200' })}>
+      <Stack space="space.150">
+        <Inline spread="space-between" alignBlock="center">
+          <Heading size="small">Try Tiko in four steps</Heading>
+          <Text>{`${count} of 4 done`}</Text>
+        </Inline>
+        <Inline space="space.100" alignBlock="center">
+          {tick(0)}
+          <Text>Set up: in the Settings tab pick your service project, click Testing alone? Make me every assignee, then Save settings.</Text>
+        </Inline>
+        <Inline space="space.100" alignBlock="center" shouldWrap>
+          {tick(1)}
+          <Text>Load the 18 example requests.</Text>
+          {!done[1] && <Button isDisabled={busy || !done[0]} onClick={() => run('createSamples', { packs: [] }, (d) => `Created ${d.created.length} example requests. Tiko routes each one within seconds.`)}>Load examples</Button>}
+        </Inline>
+        <Inline space="space.100" alignBlock="center" shouldWrap>
+          {tick(2)}
+          <Text>Let a bot try to close one, the way an AI agent would.</Text>
+          {!done[2] && <Button isDisabled={busy || !done[1]} onClick={() => run('botTriesToClose', {}, (d) => (d.refused ? `Jira refused the bot on ${d.key}. Tiko is asking the person who asked.` : `The bot closed ${d.key}; Tiko moved it back and is asking the person who asked.`))}>Let a bot try</Button>}
+          {steps.bot && <Text>{steps.bot.refused ? 'Jira refused the close on' : 'Tiko moved it back on'}</Text>}
+          {steps.bot && open(steps.bot.key)}
+          {steps.bot && !steps.bot.refused && <Text>(add the validator, Settings section 3, to see Jira refuse)</Text>}
+        </Inline>
+        <Inline space="space.100" alignBlock="center" shouldWrap>
+          {tick(3)}
+          <Text>{steps.bot && !steps.answered ? 'Answer as the person who asked: open' : 'Answer as the person who asked, in the customer portal.'}</Text>
+          {steps.bot && !steps.answered && open(steps.bot.key)}
+          {steps.bot && !steps.answered && <Text>, then Open it in the customer portal in the Tiko panel, and press Yes or No, not yet at the bottom.</Text>}
+          {steps.answered && <Text>{steps.answered.yes ? `They said yes on ${steps.answered.key}, so it closed.` : `They said not yet on ${steps.answered.key}, so it went back to the team.`}</Text>}
+        </Inline>
+        {msg && <SectionMessage appearance={msg.appearance}><Text>{msg.text}</Text></SectionMessage>}
+      </Stack>
+    </Box>
+  );
+}
+
 function Overview({ data, reload, siteUrl }) {
   const m = data.metrics;
   const [busy, setBusy] = useState(false);
@@ -62,6 +115,7 @@ function Overview({ data, reload, siteUrl }) {
   if (!m.reported) {
     return (
       <Stack space="space.200">
+        <FirstSteps steps={data.firstSteps} reload={reload} siteUrl={siteUrl} />
         <EmptyState
           header="No requests yet"
           description="Say it once, in one sentence. Tiko routes it to the right team, and it's only closed when the person who asked says it's done. Choose your service project in Settings, then load an example pack."
@@ -80,6 +134,7 @@ function Overview({ data, reload, siteUrl }) {
   const teamData = Object.entries(m.byTeam || {}).map(([team, v]) => ({ team, requests: v.total }));
   return (
     <Stack space="space.300">
+      <FirstSteps steps={data.firstSteps} reload={reload} siteUrl={siteUrl} />
       <SectionMessage appearance={m.stuck?.length ? 'warning' : 'information'} title={'Nobody had to ask "where is it?"'}>
         <Text>
           {`Tiko passed ${m.handoffs || 0} steps to the next person the moment the one before was done. `}
