@@ -55,6 +55,23 @@ AI agents now resolve service requests on their own. Tiko makes **Jira itself re
 - **Contract checks.** A legal team writes its checks down once (parties and addresses, amounts match, term and renewal, governing law, confidentiality, liability, termination, signatures). Tiko's Rovo agent reads every contract that comes in against them, quotes what it relied on, and translates it into English and Chinese, for contracts written in Arabic, Chinese or any other language. The legal team decides; the requester confirms.
 - **Playbooks.** "Priya joins on Monday" becomes five steps for IT, Facilities and People, each confirmed separately.
 
+## Questions a service desk will ask
+
+**"Requesters don't answer. Will requests stay open forever?"**
+No. Tiko reminds them once a day, twice by default (both are in Settings). If they still don't answer, Tiko closes the request itself and marks it **Closed, not confirmed** (stage `closed_unconfirmed`). It is counted apart from requests the person confirmed, so the queue doesn't pile up and the lead can still see which "done"s nobody checked.
+
+**"We're measured on time to resolution."**
+Tiko doesn't replace that number. It adds one next to it: of the requests marked done, how many the person who asked actually confirmed, and how many came back. A fast close that comes back isn't fast.
+
+**"What if a requester keeps saying 'not yet' for something out of scope?"**
+Every "not yet" is recorded with its reason and counted as a new attempt, so the lead sees a pattern. For work where the team, not the requester, should have the last word, use a process signed off by a lead: then the lead closes it. There is no one-click override for the team yet.
+
+**"Whoever closes it owns it. Why give that to the requester?"**
+The team still does the work and says when it's done; the requester only says whether it's sorted. What Tiko mainly stops is an AI agent, a bot or a rule having the last word with nobody checking. People who close early are asked about too, and a requester who never answers doesn't block anyone (see above).
+
+**"Can't an admin already restrict Done to the reporter?"**
+Yes, with a workflow condition. But then nobody else can even press Done, nobody asks the requester, a "not yet" doesn't go back to the right person, and nothing is counted. Tiko keeps Done for the team and the agent, turns their "done" into a question for the person who asked, and records the answer.
+
 ## Background
 - Every service desk has the same gap: a request is closed when the *assignee* says it's done. Nobody asks the person who raised it.
 - Service desk teams have asked Atlassian for this for years: letting the customer accept a resolution before it closes was first asked in 2013 ([JSDCLOUD-53](https://jira.atlassian.com/browse/JSDCLOUD-53)). Atlassian's answer (2016) was portal buttons for workflow transitions, which an admin wires into each workflow by hand. Making the customer give a reason when closing has 532 votes, open since 2017 ([JSDCLOUD-4922](https://jira.atlassian.com/browse/JSDCLOUD-4922)). Tiko works with any workflow as it is, confirms playbooks step by step, and adds one optional validator that makes Jira itself refuse an early close by a person, a bot or an AI agent.
