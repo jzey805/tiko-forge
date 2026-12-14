@@ -4,7 +4,7 @@
 
 AI agents now resolve service requests on their own. Tiko makes **Jira itself refuse to close a request until the person who asked says it's sorted**, whoever pressed Done: a person, an automation rule, a bot or an AI agent. Between asking and closing, each step goes to whoever's turn it is, so nobody has to chase. **Agents shouldn't grade their own homework.**
 
-**Install link and a 10-minute testing guide:** [docs/JUDGES.md](docs/JUDGES.md) · **Every claim and its evidence:** [docs/CLAIMS.md](docs/CLAIMS.md) · Forge app for Jira Service Management, Rovo agent and MCP tools · Codegeist 2026, Apps for Business Teams
+**Install link and a 12-minute testing guide:** [docs/JUDGES.md](docs/JUDGES.md) · **Every claim and its evidence:** [docs/CLAIMS.md](docs/CLAIMS.md) · Forge app for Jira Service Management, Rovo agent and MCP tools · Codegeist 2026, Apps for Business Teams
 
 ![Jira refuses an early close](docs/img/jira-refuses-early-close.png)
 *A real Jira site with Tiko's validator on: the close is refused until the person who asked confirms it. The same happens through the REST API, which is how automation rules, bots and AI agents close requests. We checked it with a Jira automation rule: its audit log shows the refusal.*
