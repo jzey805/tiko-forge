@@ -297,21 +297,27 @@ function Settings({ onSaved }) {
     setBusy(true);
     const r = await invoke('saveSettings', { ...form, contractChecks: String(form.contractChecks || '').split('\n'), translateTo: String(form.translateTo || '').split(',') });
     setBusy(false);
-    setMsg(r.ok ? { appearance: 'success', text: 'Saved.' } : { appearance: 'error', text: r.error });
+    setMsg(r.ok ? { at: 'save', appearance: 'success', text: 'Saved.' } : { at: 'save', appearance: 'error', text: r.error });
     if (r.ok) onSaved();
   };
   const samples = async (packs) => {
     setBusy(true);
+    setMsg({ at: 'samples', working: true, text: `Creating ${packs.length ? 'the' : '18'} example requests and routing them. This takes about a minute; keep this page open.` });
     await invoke('saveSettings', form);
     const r = await invoke('createSamples', { packs });
     setBusy(false);
-    setMsg(r.ok ? { appearance: 'success', text: `Created ${r.data.created.length} synthetic requests (${r.data.created.join(', ')}) using request type "${r.data.requestType}". Tiko routes each one within a few seconds.` } : { appearance: 'error', text: r.error });
+    setMsg(r.ok ? { at: 'samples', appearance: 'success', text: `Created ${r.data.created.length} synthetic requests (${r.data.created.join(', ')}) using request type "${r.data.requestType}". Tiko routes each one within a few seconds; see them on the Requests tab (Refresh).` } : { at: 'samples', appearance: 'error', text: r.error });
     if (r.ok) onSaved();
   };
 
+  // Each result shows next to the button that was pressed, not at the top of this long page.
+  const note = (at) => (msg && msg.at === at ? (msg.working
+    ? <Inline space="space.100" alignBlock="center"><Spinner size="small" /><Text>{msg.text}</Text></Inline>
+    : <SectionMessage appearance={msg.appearance}><Text>{msg.text}</Text></SectionMessage>) : null);
+
   return (
     <Stack space="space.300">
-      {msg && <SectionMessage appearance={msg.appearance}><Text>{msg.text}</Text></SectionMessage>}
+      {msg && !msg.at && <SectionMessage appearance={msg.appearance}><Text>{msg.text}</Text></SectionMessage>}
       <Stack space="space.100">
         <Heading size="small">1. Service project</Heading>
         <Text>New requests in this Jira Service Management project are read and routed by Tiko.</Text>
@@ -332,12 +338,13 @@ function Settings({ onSaved }) {
             setBusy(false);
             if (r.ok) {
               setForm({ ...form, technicians: Object.fromEntries(Object.entries(r.data.technicians).map(([k, v]) => [k, v.accountId])), managerAccountId: r.data.managerAccountId });
-              setMsg({ appearance: 'success', text: 'You now handle every team and are the service desk lead. Good for a one-person test site.' });
+              setMsg({ at: 'assign', appearance: 'success', text: 'You now handle every team and are the service desk lead. Good for a one-person test site. Press Save settings below to keep the rest.' });
               setPickerKey((k) => k + 1);
               onSaved();
-            } else setMsg({ appearance: 'error', text: r.error });
+            } else setMsg({ at: 'assign', appearance: 'error', text: r.error });
           }}>Testing alone? Make me every assignee</Button>
         </Inline>
+        {note('assign')}
         {setup.teams.map((tr) => (
           <UserPicker key={`${tr.value}-${pickerKey}`} name={`tech-${tr.value}`} label={tr.label} defaultValue={form.technicians[tr.value]} onChange={(u) => setForm({ ...form, technicians: { ...form.technicians, [tr.value]: u?.id || null } })} />
         ))}
@@ -357,8 +364,10 @@ function Settings({ onSaved }) {
           <Toggle id="ai" isChecked={form.aiEnabled} onChange={() => setForm({ ...form, aiEnabled: !form.aiEnabled })} />
           <Label labelFor="ai">Use Forge LLM for triage (off = keyword rules only)</Label>
         </Inline>
+        <Text>On: the request's summary and description go to a model hosted by Atlassian through Forge LLM, inside Atlassian. Off: nothing is sent to any model.</Text>
         <SectionMessage appearance="information" title="Make Jira itself refuse an early close (recommended)">
-          <Text>Tiko ships a workflow validator, "Only the requester closes it (Tiko)". Add it to the transitions into Done or Resolved in this project's workflow (Project settings → Workflows → edit → the transition → Rules → Validate details). Then nobody can close a request Tiko tracks, not a person, an automation rule or an AI agent, until the requester confirms. Without it, Tiko moves an early close back and asks the requester.</Text>
+          <Text>Tiko ships a workflow validator, "Only the requester closes it (Tiko)". Add it to the transitions into Done or Resolved in this project's workflow (Space settings → Request management → Workflows → edit → the transition → Rules → Validate details). Then nobody can close a request Tiko tracks, not a person, an automation rule or an AI agent, until the requester confirms. Without it, Tiko moves an early close back and asks the requester.</Text>
+          <Text>Testing alone? You raised the example requests, so if you close one yourself, that counts as your own yes and it closes. To see Jira refuse, let an automation rule close one (guide section 6c), or use another account.</Text>
         </SectionMessage>
       </Stack>
       <Stack space="space.100">
@@ -370,6 +379,7 @@ function Settings({ onSaved }) {
         <Textfield id="langs" value={form.translateTo} onChange={(e) => setForm({ ...form, translateTo: e.target.value })} />
       </Stack>
       <Button appearance="primary" isDisabled={busy} onClick={save}>Save settings</Button>
+      {note('save')}
       <Processes setup={setup} onSaved={onSaved} />
       <Stack space="space.100">
         <Heading size="small">6. Load example requests</Heading>
@@ -380,14 +390,16 @@ function Settings({ onSaved }) {
             <Button key={p.value} isDisabled={busy || !form.projectKey} onClick={() => samples([p.value])}>{`${p.label} (${p.count})`}</Button>
           ))}
         </Inline>
+        {note('samples')}
       </Stack>
       <Stack space="space.100">
         <Heading size="small">7. Start over</Heading>
         <Text>Remove example requests deletes only the Jira requests Tiko created from example packs. Clear tracked requests makes Tiko forget everything it tracks; Jira requests stay.</Text>
         <Inline space="space.100" shouldWrap>
-          <Button appearance="danger" isDisabled={busy} onClick={async () => { setBusy(true); const r = await invoke('removeSamples'); setBusy(false); setMsg(r.ok ? { appearance: r.data.failed.length ? 'warning' : 'success', text: `Deleted ${r.data.deleted} example requests.${r.data.failed.length ? ` Could not delete: ${r.data.failed.join(', ')} (you need permission to delete issues).` : ''}` } : { appearance: 'error', text: r.error }); if (r.ok) onSaved(); }}>Remove example requests</Button>
-          <Button appearance="subtle" isDisabled={busy} onClick={async () => { setBusy(true); const r = await invoke('clearTracked'); setBusy(false); setMsg(r.ok ? { appearance: 'success', text: `Tiko forgot ${r.data.cleared} tracked requests.` } : { appearance: 'error', text: r.error }); if (r.ok) onSaved(); }}>Clear Tiko's tracked requests</Button>
+          <Button appearance="danger" isDisabled={busy} onClick={async () => { setBusy(true); const r = await invoke('removeSamples'); setBusy(false); setMsg(r.ok ? { at: 'reset', appearance: r.data.failed.length ? 'warning' : 'success', text: `Deleted ${r.data.deleted} example requests.${r.data.failed.length ? ` Could not delete: ${r.data.failed.join(', ')} (you need permission to delete issues).` : ''}` } : { at: 'reset', appearance: 'error', text: r.error }); if (r.ok) onSaved(); }}>Remove example requests</Button>
+          <Button appearance="subtle" isDisabled={busy} onClick={async () => { setBusy(true); const r = await invoke('clearTracked'); setBusy(false); setMsg(r.ok ? { at: 'reset', appearance: 'success', text: `Tiko forgot ${r.data.cleared} tracked requests.` } : { at: 'reset', appearance: 'error', text: r.error }); if (r.ok) onSaved(); }}>Clear Tiko's tracked requests</Button>
         </Inline>
+        {note('reset')}
       </Stack>
     </Stack>
   );

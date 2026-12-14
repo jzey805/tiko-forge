@@ -179,7 +179,23 @@ function publicTicket(t, viewerId) {
   };
 }
 
-resolver.define('getTicket', wrap(async (req) => publicTicket(await store.getTicket(issueKeyFrom(req)), req.context.accountId)));
+// The request's own customer-portal page, so the assignee (or a tester playing the requester) can open it in one click.
+async function portalLink(key) {
+  try {
+    const res = await api.asUser().requestJira(route`/rest/servicedeskapi/request/${key}`, { headers: { Accept: 'application/json' } });
+    if (!res.ok) return null;
+    return (await res.json())?._links?.web || null;
+  } catch {
+    return null;
+  }
+}
+
+resolver.define('getTicket', wrap(async (req) => {
+  const key = issueKeyFrom(req);
+  const t = publicTicket(await store.getTicket(key), req.context.accountId);
+  if (t && t.stage === 'awaiting_requester') t.portalUrl = await portalLink(key);
+  return t;
+}));
 
 resolver.define('triageNow', wrap(async (req) => publicTicket(await F.triageIssue(deps('app'), issueKeyFrom(req), { force: !!req.payload?.force }), req.context.accountId)));
 

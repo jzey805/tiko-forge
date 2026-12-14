@@ -6,7 +6,7 @@
 
 **What it does:** employees say what they need in one sentence (the rules read English and Chinese best). Tiko works out the team (IT, People/HR, Finance, Legal, Facilities), the kind of request and the urgency, then assigns it. The assignee gets two buttons: **Done** and **Need help**. **The request does not close when the assignee taps Done.** Tiko asks the person who raised it first. "Yes" closes it. "Not yet" sends it straight back and counts the attempt.
 
-**Needs:** an Atlassian Cloud site with **Jira Service Management** and **Rovo enabled**, and you as **site admin**. The Rovo agent and MCP tools need Rovo. Everything else (triage, buttons, portal confirmation, dashboard) works without it.
+**Needs:** an Atlassian Cloud site with **Jira Service Management**, and you as **site admin**. Rovo is optional: only the Rovo agent and MCP tools (sections 6, 6b, 7) need it. Everything else (triage, buttons, portal confirmation, dashboard) works without it.
 **Time:** 12 minutes for the path above; about 25 for the whole guide. All data is synthetic: *Maple & Co.* is a fictional company.
 
 **Before you start: if something is missing, this is what you see**
@@ -21,12 +21,12 @@
 
 We ran this guide on a fresh install on a site with no Rovo (11 Dec 2026): 18 requests created and routed to the right teams, and a portal "Yes, it's sorted" closed the request through the workflow.
 
-## 1. Install (1 min)
+## 1. Install (1–2 min)
 1. Open the installation link: [Install Tiko](https://developer.atlassian.com/console/install/8fa3341e-91e0-4a6c-a7b5-258f4bdf9db9?signature=AYABeOa3WKf34%2Fd5D%2FEoELEsqrwAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBnc6y96KCh%2FpKOiffbwBpPwAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDNzh%2Fo%2Foc4%2FFRm39OwIBEIA7a59f4n1UZfE9c5fzBGLp2B1V8YQkjXJxzx2Ix9BG%2BhJ4EA4LJUgMTDTC96iIin4hOqt3jqmxnZvahYYAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgHTiqsO%2FtN83Fwlbm69DC3mAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMDn635yXv4iDW8dWrAgEQgDuTkWhYH3n8BRa5UdnMS5nz7xfTo6ycVeFGM7qVdcr4yiA32vTtPOh2hOBrXMSKuarHrj2VEhVt7s0mGQAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAV7XuOBYDBxrP%2FgP4AmIIeAAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAy7A0Nt8US5vQ5%2FYGMCARCAO5iVApCR6WBCY3aZeietZ6Sb1nenOxJVHZD4FMMCv7K9iVx7ShhiafYGmnuRp%2FKz8YjiMFOUeBPsDIkHAgAAAAAMAAAQAAAAAAAAAAAAAAAAAFNSXYki%2FvbOvSRwC9Z4QaH%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADIyGgTSiyZQ0tunsQT3VldB0xEvEY4S1lZFX2abCEj1lfP3jmPxJWaAMCWK9kHsPPqFzKnLjrb8Kp2z4%2BtEgNfm9sU%3D&product=jira)
-2. Click **Get app**, choose your site, then click **Install**. If the dialog keeps spinning, refresh the page after about 20 seconds. The app is usually already installed; check **Jira → Apps → Tiko** in the left sidebar.
+2. Click **Get app**, choose your site, then click **Install**. If the dialog keeps spinning, refresh the page after about 20 seconds. The app is usually already installed; check **Jira → Apps → Tiko** in the left sidebar. The same goes if it says *Installation failed*: check **Apps → Tiko** before you try again. Open the link by clicking it; a retyped or trimmed link fails.
 
 ## 2. Create a service project (2 min, skip if you have one)
-Jira → **Create space / project → Service management → General service management** (or Facilities). Any key works, for example `XL`. Tiko picks a request type that needs only a summary. The stock *Report a maintenance issue* form asks for 5 required fields; with Tiko, one sentence is enough. It closes requests through any workflow, including Facilities' multi-step case workflow.
+Jira → **Create space → Service management → General service management** (or Facilities). Any key works, for example `XL`. Tiko picks a request type that needs only a summary. The stock *Report a maintenance issue* form asks for 5 required fields; with Tiko, one sentence is enough. It closes requests through any workflow, including Facilities' multi-step case workflow.
 
 ## 3. Set up Tiko (2 min)
 1. Jira top bar → **Apps → Tiko** → **Settings** tab.
@@ -34,7 +34,7 @@ Jira → **Create space / project → Service management → General service man
 3. **Who handles what:** click **Testing alone? Make me every assignee**. You become the assignee for every team and the service desk lead.
 4. Set **Hours before reminding** to `0` so you can test reminders right away.
 5. Click **Save settings**. Under **Load example requests**, click **All examples**, or load one team's pack.
-6. **Optional, 1 min, makes Jira itself refuse an early close:** Project settings → **Workflows** → **Edit workflow** on the workflow your requests use → click the transition into **Done** (for example *Mark as done*) → **Rules** → **Validate details** → **+** → pick **Only the requester closes it (Tiko)** → **Add** → **Update workflow**. Section 6c shows what it does.
+6. **Optional, 1 min, makes Jira itself refuse an early close:** Space settings → **Request management → Workflows** → **Edit workflow** on the workflow your requests use → click the transition into **Done** (for example *Mark as done*) → **Rules** → **Validate details** → **+** → pick **Only the requester closes it (Tiko)** → **Add** → **Update workflow**. Section 6c shows what it does. **Testing alone?** You raised the example requests, so if you close one yourself, that is your own yes and it closes. To see Jira refuse, let an automation rule close one (section 6c).
 
 **You should see** (about 40–60 seconds to create, then a few seconds to route; click **Refresh** on the Requests tab):
 - **18 requests**: IT 3 · People / HR 4 · Finance 3 · Legal 3 · Facilities 5
@@ -44,7 +44,7 @@ Jira → **Create space / project → Service management → General service man
 Want to check these numbers before installing? `npm install && npm run demo` runs the same routing and lifecycle logic in memory and prints this table.
 
 ## 4. One request, one confirmation (3 min)
-1. Open **"My payslip is missing last month's overtime"** and click the **Tiko** button under the title to expand the panel. It shows *People / HR · Pay & payslips*, the reason, the confidence and the assignee. The comment to the requester says "Got it — XL-… It's only closed when you say so."
+1. Open **"My payslip is missing last month's overtime"** and click the **Tiko** button under the title to expand the panel. It shows *People / HR · Pay & payslips*, the reason, how it was routed and the assignee. The comment to the requester says "Got it — XL-… It's only closed when you say so."
 2. Click **Done**. The stage becomes **Waiting for requester**, and a comment asks "Is it really sorted?". There is no close button for the assignee.
 3. Open the same request in the **customer portal** (*Help center → Requests → My requests*; you created the samples, so you are the requester). The **Is it done?** panel shows progress, the request's reference, who did what and when, who has it now and for how long, and two buttons. The portal home (*Help center*) also shows a **Waiting for you** box with every request of yours someone says is done, answerable in place.
 4. Click **No, not yet**, type "still missing 2 hours", then **Send it back**. In Jira the panel shows **Reopened by requester · Attempt 2**.
@@ -86,7 +86,7 @@ The checks a legal team runs on every contract are written down once: **Apps →
 4. **Check looks right** records that the legal team agreed. That does not close anything: the request still closes only when the requester confirms.
 
 ## 6c. Someone else closes it before the requester confirms (3 min)
-- **With the validator from step 3.6:** you raised the example requests yourself, so if you close one, that is your own yes and it goes through. To see what a bot or an AI agent meets, let an automation rule close one. Space (project) settings → **Automation** → **Create flow** → trigger **Manual trigger from work item** → **Next** → **Action** → **Transition work item** to **Done** → **Enable**. Open a request Tiko tracks and run the flow from the **Automation** menu on the right. Jira refuses the close; the **Audit log** on the Automation page shows *"Only the person who asked can close this request. Tiko will ask them whether it's sorted; it closes when they say yes."* A colleague's account gets the same refusal, and so does a call through the REST API. The refused close still counts as them saying "done": within five minutes Tiko moves the request to waiting, labels it `tiko-agent-closed` (an app account, as here) or `tiko-closed-early` (a person), and asks the requester. When the requester presses **Yes, it's sorted**, Tiko opens the way for that one close and shuts it again. Requests Tiko doesn't track are not affected.
+- **With the validator from step 3.6:** you raised the example requests yourself, so if you close one, that is your own yes and it goes through. To see what a bot or an AI agent meets, let an automation rule close one. Space settings → **Automation** → **Create flow** → trigger **Manual trigger from work item** → **Next** → **Action** → **Transition work item** to **Done** → **Enable**. Open **"Kitchen tap on level 2 is leaking"** and run the flow from the **Automation** menu on the right. Jira refuses the close; the **Audit log** on the Automation page shows *"Only the person who asked can close this request. Tiko will ask them whether it's sorted; it closes when they say yes."* A colleague's account gets the same refusal, and so does a call through the REST API. The refused close still counts as them saying "done": within five minutes Tiko moves the request to waiting, labels it `tiko-agent-closed` (an app account, as here) or `tiko-closed-early` (a person), and asks the requester. You don't need to wait: go on to section 4 and look at the kitchen tap again at the end. When the requester presses **Yes, it's sorted**, Tiko opens the way for that one close and shuts it again. Requests Tiko doesn't track are not affected.
 - **Without the validator:** the close goes through, and Tiko moves it back to waiting within seconds, labels it `tiko-agent-closed` (an app account) or `tiko-closed-early` (a person), and asks the requester. The Overview counts a person's early close under *sent back* and an app account's under **Closed by AI agents and bots · confirmed · sent back**.
 
 If the requester closes it themselves (without the validator), that counts as their confirmation.
@@ -94,8 +94,12 @@ If the requester closes it themselves (without the validator), that counts as th
 ## 7. MCP tools (optional)
 The app exposes `raise-request`, `list-requests`, `get-request` and `confirm-request` through the Atlassian Rovo MCP server (`rovo:mcp` module). Any MCP client connected to your site (for example the chat tool employees already use) can raise and confirm requests, with JSM as the system of record. Tools only return requests the person using them can see in Jira. `skill.md` in the repo tells other agents how to work with the close rule, and never around it.
 
-## What you should see at the end (Overview tab)
-After sections 4 and 5 (5b adds its own): **Marked done 2 · Confirmed by requesters 2 · Sent back by requesters 2**. If you also mark the VPN request done and press **Send reminders now** three times without answering, it becomes **Closed, never confirmed: 1**. That is exactly the gap Tiko makes visible: an assignee-only close would have counted it as done.
+## What you should see at the end
+After the 12-minute path, on the **Requests** tab (click **Refresh**):
+- *Kitchen tap on level 2 is leaking*: **Waiting for requester**, labelled `tiko-agent-closed`. The Overview counts it under **Closed by AI agents and bots**. In the portal it shows who tried to close it and that Jira refused.
+- *My payslip is missing last month's overtime*: **Confirmed by requester**, attempt 2.
+
+On a site you have used before, the Overview totals also include your earlier requests. If you also mark the VPN request done and press **Send reminders now** three times without answering, it becomes **Closed, never confirmed**. That is the gap Tiko makes visible: an assignee-only close would have counted it as done.
 
 ## Known limits, stated plainly
 - Routing uses built-in keyword rules unless an admin turns on Forge LLM in Settings. On 100 requests the rules had never seen, 69 went to the right team, 16 to **General** for a person and 15 to the wrong team; requests in languages other than English and Chinese often land in General ([CLAIMS.md](CLAIMS.md)). Reassign in Jira, or turn on Forge LLM.

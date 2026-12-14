@@ -149,7 +149,7 @@ function App() {
           {ticket.ordered ? 'Each step is passed to the next person as soon as the one before is done, so you never have to ask where it is. ' : 'Each team says when its step is done. '}
           {lead ? `${ticket.approverName || 'The lead'} signs it off at the end.` : 'You confirm each one. It is only finished when you have confirmed every step.'}
         </Text>
-        {ticket.closedEarly?.kind === 'agent' && ticket.stage !== 'verified' && <SectionMessage appearance="warning" title="An AI agent marked this resolved"><Text>{`${ticket.closedEarly.by || 'An automation'} closed it. Tiko reopened it so you can check each step first.`}</Text></SectionMessage>}
+        {ticket.closedEarly?.kind === 'agent' && ticket.stage !== 'verified' && <SectionMessage appearance="warning" title="An AI agent marked this resolved"><Text>{ticket.closedEarly.refused ? `${ticket.closedEarly.by || 'An automation'} tried to close it. Jira refused, so you can check each step first.` : `${ticket.closedEarly.by || 'An automation'} closed it. Tiko reopened it so you can check each step first.`}</Text></SectionMessage>}
         {ticket.steps.map((st) => (
           <StepRow key={st.id} st={st} lead={lead} canAnswer={ticket.viewerIsRequester} busy={busy} onAnswer={onAnswer} onMine={onMine} />
         ))}

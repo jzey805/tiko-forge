@@ -1,6 +1,6 @@
 // Assignee view inside the Jira issue: what Tiko understood, and two big buttons.
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Box, Stack, Inline, Text, Heading, Button, SectionMessage, Spinner, TextArea, Label, List, ListItem, Lozenge, DynamicTable, xcss } from '@forge/react';
+import ForgeReconciler, { Box, Stack, Inline, Text, Heading, Button, SectionMessage, Spinner, TextArea, Label, List, ListItem, Lozenge, DynamicTable, Link, xcss } from '@forge/react';
 import { invoke, rovo } from '@forge/bridge';
 import { UrgencyLozenge, StageLozenge, EVENT_TEXT, when } from './shared.jsx';
 
@@ -146,7 +146,7 @@ function App() {
       <Inline space="space.100" alignBlock="center" shouldWrap>
         <StageLozenge stage={ticket.stage} label={ticket.stageLabel} />
         <UrgencyLozenge urgency={t.urgency} />
-        {ticket.attempts > 1 && <Text>Visit {ticket.attempts}</Text>}
+        {ticket.attempts > 1 && <Text>Attempt {ticket.attempts}</Text>}
       </Inline>
 
       <Box xcss={card}>
@@ -179,14 +179,17 @@ function App() {
         </Stack>
       )}
       {ticket.closedEarly && ['awaiting_requester', 'reopened'].includes(ticket.stage) && (
-        <SectionMessage appearance="warning" title={ticket.closedEarly.kind === 'agent' ? 'Closed by an AI agent — not confirmed' : 'Closed before the requester confirmed'}>
-          <Text>{`${ticket.closedEarly.by || 'Someone'} closed this${ticket.closedEarly.kind === 'agent' ? ' (an app: AI agent, bot or automation)' : ''}. Tiko moved it back and asked ${ticket.reporterName || 'the requester'}. Agents don't grade their own homework.`}</Text>
+        <SectionMessage appearance="warning" title={ticket.closedEarly.refused ? (ticket.closedEarly.kind === 'agent' ? 'An AI agent or automation tried to close it — Jira refused' : 'Someone tried to close it — Jira refused') : (ticket.closedEarly.kind === 'agent' ? 'Closed by an AI agent — not confirmed' : 'Closed before the requester confirmed')}>
+          <Text>{`${ticket.closedEarly.by || 'Someone'} ${ticket.closedEarly.refused ? 'tried to close' : 'closed'} this${ticket.closedEarly.kind === 'agent' ? ' (an app: AI agent, bot or automation)' : ''}. ${ticket.closedEarly.refused ? 'Jira refused the close' : 'Tiko moved it back'} and asked ${ticket.reporterName || 'the requester'}. Agents don't grade their own homework.`}</Text>
         </SectionMessage>
       )}
       {ticket.stage === 'awaiting_requester' && !ticket.steps && !ticket.closedEarly && (
         <SectionMessage appearance="information" title="Waiting for the requester">
           <Text>You said it's done. It closes only when the requester confirms — agents (human or AI) don't grade their own homework. If they say it's not sorted, it comes straight back to you.</Text>
         </SectionMessage>
+      )}
+      {ticket.stage === 'awaiting_requester' && ticket.portalUrl && (
+        <Text><Link href={ticket.portalUrl} openNewTab>Open it in the customer portal</Link>, where {ticket.reporterName || 'the requester'} answers.</Text>
       )}
       {ticket.stage === 'verified' && (
         <SectionMessage appearance="success" title={ticket.signOff === 'lead' ? `Signed off by ${ticket.approverName || 'the lead'}` : 'Confirmed by the requester'}>
