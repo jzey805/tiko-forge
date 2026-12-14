@@ -2,7 +2,7 @@
 
 [![test](https://github.com/jzey805/tiko-forge/actions/workflows/test.yml/badge.svg)](https://github.com/jzey805/tiko-forge/actions/workflows/test.yml)
 
-AI agents now resolve service requests on their own. Tiko makes **Jira itself refuse to close a request until the person who asked says it's sorted**, whoever pressed Done: a person, an automation rule, a bot or an AI agent. Between asking and closing, each step goes to whoever's turn it is, so nobody has to chase. **Agents shouldn't grade their own homework.**
+AI agents now resolve service requests on their own. Tiko makes **Jira itself refuse to close a request until the person who asked says it's sorted**, whoever pressed Done: a person, an automation rule, a bot or an AI agent. **Agents shouldn't grade their own homework.**
 
 **Install link and a 12-minute testing guide:** [docs/JUDGES.md](docs/JUDGES.md) · **Every claim and its evidence:** [docs/CLAIMS.md](docs/CLAIMS.md) · Forge app for Jira Service Management, Rovo agent and MCP tools · Codegeist 2026, Apps for Business Teams
 
@@ -21,7 +21,6 @@ AI agents now resolve service requests on their own. Tiko makes **Jira itself re
 1. **Jira refuses the early close.** Tiko ships a workflow validator, *Only the requester closes it*. On the Done transition, Jira refuses to close a request Tiko tracks, in the UI or through the API, until the requester confirms. A refused close still counts as someone saying "done": within five minutes Tiko labels it `tiko-agent-closed` (an app account) or `tiko-closed-early` (a person) and asks the requester. Without the validator, Tiko moves an early close back within seconds, labels it `tiko-agent-closed` (an app account) or `tiko-closed-early` (a person), and asks the requester.
 2. **The person who asked answers in the portal.** On the portal home, a *Waiting for you* box lists every request of theirs that someone says is done, each with **Yes, it's sorted** and **Not yet** right there, no need to open each one; the same buttons are on the request page, with its reference, who did each step and when, and who has it now and for how long. **Yes, it's sorted** closes it. **Not yet** sends it straight back with a reason and counts the attempt. Steps that are theirs show **I've done this**.
 3. **The lead sees whose "done" held up.** The Overview counts closes by AI agents and bots and how many of them the requester confirmed or sent back, closes the requester confirmed, requests sent back, and requests that closed with nobody answering.
-4. **Between asking and closing, nobody chases.** One sentence on the portal, by email or to Rovo starts the team's own process (written in a form, not a workflow editor). Each Done hands the next step to its owner with an @mention; a stuck step nudges its owner, then the service desk lead; **Make it a rush** tells the next person it's coming and nudges after 4 hours.
 
 **Who it's for:** internal service desks (IT, People, Facilities, Finance, Legal), and outsourced or managed service teams whose customers should confirm the work. Most useful to small teams with nobody whose job is chasing.
 
@@ -31,19 +30,26 @@ AI agents now resolve service requests on their own. Tiko makes **Jira itself re
 | Checking an agent's "done" | Trust it, or ask another AI (research: judges can't reliably tell) | The person who asked says yes or not yet |
 | "Not yet" | A new request, or a reply nobody reads after close | The same request goes straight back, attempt counted |
 | What the lead sees | Issues resolved | Closes by AI agents and bots, how many held up, how many came back |
-| Whose turn | One Automation rule per transition | Built in: each Done hands to the next owner with an @mention |
-| A stuck step | A scheduled JQL rule per project | Per step: the owner, then the lead, and a "Stuck now" list |
 
-| The requester confirms each step | A team's own process, handed from step to step | One sentence becomes a built-in process |
-|---|---|---|
-| ![Portal confirmation](docs/img/portal-confirm-steps.png) | ![A client campaign handed from step to step](docs/img/handoff-steps.png) | ![Playbook steps](docs/img/playbook-steps.png) |
+![The person who asked confirms in the portal](docs/img/portal-confirm-steps.png)
 
 *All screenshots are from a real Jira site with synthetic data (Maple & Co. is a fictional company). One admin account plays every role on our test site, so the same name appears on every step.*
+
+## What Jira already does, and what Tiko adds
+Tiko doesn't replace Jira's own ways to close a request. It covers the one they leave open: someone other than the person who asked, now often an AI agent, saying it's done.
+
+| Jira already has | What it leaves open | What Tiko adds |
+|---|---|---|
+| Customers can resolve their own request in the portal | Anyone else can still close it: a teammate, an automation rule, an AI agent | Jira refuses everyone else's close until the person who asked says yes |
+| Auto-close after a few days waiting for the customer | Silence is counted as resolved, mixed in with real fixes | Silence is counted as *Closed, not confirmed*, apart from confirmed requests |
+| A satisfaction survey once a request is resolved | It asks after the close; "not fixed" reopens nothing | It asks before the close; *Not yet* sends it straight back |
+| A workflow condition that lets only the reporter make a transition | The team can't mark it done at all, and nobody asks the customer | The team or an agent says done, the person who asked is asked, and the close opens only for their yes |
 
 **Build with context:** the context an AI agent doesn't have is whether the person who asked is actually sorted. Tiko puts that answer into Jira, where the agent, the team and the lead can all see it.
 
 ## Also included
-The close rule above is the point. Around it, Tiko also does the work of getting a request to done, so nobody has to chase:
+The close rule above is the point. Around it, Tiko also helps get a request to done, so nobody has to chase. These are extras, not the entry:
+- **Hand-offs:** each Done hands the next step to its owner with an @mention; a stuck step nudges its owner, then the service desk lead; **Make it a rush** tells the next person it's coming.
 - **Routing** from one sentence (portal, email or Rovo) to IT, People, Finance, Legal, Facilities or General, by rules that spend no AI credits. Load 18 example requests from Settings.
 - **Processes** a team writes once in a form ("Priya joins on Monday" → five steps for IT, Facilities and People), handed from step to step, with a **rush lane**.
 - **Contract checks** for legal teams: Tiko's Rovo agent reads a .docx contract against the team's own checks, quotes what it relied on and translates it into English and Chinese. The legal team decides; the person who asked still confirms.
