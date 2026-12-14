@@ -57,6 +57,19 @@ What this means:
 | Rovo results still parse when the agent rewrites the format | `test/flow.test.js` "contract results still parse…"; `test/units.test.js` | In memory |
 | The Rovo agent and MCP tools list, explain and confirm requests | `manifest.yml` (`rovo:agent`, `rovo:mcp`), `skill.md` | On a site (11 Dec 2026, after renaming the actions: "which requests were marked done but not confirmed?" answered HELP-27 from live data) |
 
+## Atlassian's own AI agent: Request Resolver tried to close, Jira refused
+
+Run on our test site on 14 Dec 2026, once, in **supervised** mode (the assignee starts the plan; the agent then runs each step), on HELP-65 *"VPN won't connect and I have a client call at 9 tomorrow"*, a Tiko example request with the validator from JUDGES step 3.6 on the workflow. Knowledge source: the site's IT Support Confluence space.
+
+| Step | What happened | Evidence |
+|---|---|---|
+| Plan | Request Resolver wrote a five-step plan ending in **"Close the resolved request"** | [1-plan.jpg](img/request-resolver/1-plan.jpg) |
+| Its close | It asked the requester two questions in the portal, then tried to close. **Jira refused**, and Request Resolver paused with *Action required*: "Closing HELP-65 failed because only the requester (Jzee) can transition it to Done. Ask Jzee to close the request from their portal…" Its status became *Execution failed* | [2-refused.jpg](img/request-resolver/2-refused.jpg) |
+| Tiko | Within five minutes Tiko labelled it `tiko-agent-closed`, moved it to *Pending*, and named the closer: "Request Resolver tried to close this (an app: AI agent, bot or automation). Jira refused the close and asked Jzee." | [3-tiko-panel.jpg](img/request-resolver/3-tiko-panel.jpg) |
+| The requester | The portal asked "Is it really sorted? An AI agent (Request Resolver) marked this resolved. It only counts when you say so." **Yes, it's sorted** closed it as Done, labelled `tiko-confirmed` | [4-portal-ask.jpg](img/request-resolver/4-portal-ask.jpg) |
+
+Cost: 100 Rovo credits on the site's monthly allowance (admin.atlassian.com → Usage → Meters, before and after). Limits: one request; the requester and the assignee were the same test account; we typed the requester's replies; the requester said it worked, so this shows the gate, not a wrong "done" being caught.
+
 ## Numbers we quote from elsewhere
 
 | Claim | Source |
@@ -79,6 +92,6 @@ What this means:
 
 - **No real users.** All data is synthetic (Maple & Co. is a fictional company).
 - **No outside tester yet.** Every site check above was done by us.
-- **Not run against Atlassian's Request Resolver** or any other AI agent. On a site we checked a Jira automation rule, which closes requests as an app account the same way a bot or an AI agent does: with the validator Jira refused it, without it Tiko moved it back and asked the requester. Request Resolver costs Rovo credits per request, so we have not run it.
+- **Request Resolver was run once, not at scale.** One request, in supervised mode, on 14 Dec 2026 (see *Atlassian's own AI agent* above). It shows what happens when Atlassian's agent tries to close; it says nothing about how often its "done" is wrong.
 - **Routing in languages other than English and Chinese is weak** without AI routing, and AI routing is not measured.
 - The two labelled sets were written by a model, not taken from a real service desk.
