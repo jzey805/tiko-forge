@@ -70,6 +70,20 @@ Run on our test site on 14 Dec 2026, once, in **supervised** mode (the assignee 
 
 Cost: 100 Rovo credits on the site's monthly allowance (admin.atlassian.com → Usage → Meters, before and after). Limits: one request; the requester and the assignee were the same test account; we typed the requester's replies; the requester said it worked, so this shows the gate, not a wrong "done" being caught.
 
+### Repeated: five more requests, autonomous mode
+
+Same site, same day, Request Resolver switched to **autonomous** for the *Emailed request* type (no one starts the plan), then five new IT requests the knowledge space covers. We replied as the requester when it asked, and added an internal note when it asked a person to do a step.
+
+| Request | Request Resolver | Jira | Tiko |
+|---|---|---|---|
+| HELP-69 Microsoft 365 email in Outlook | Answered, then tried to close: "the ticket could not be moved to a closing status due to a workflow rule that only allows the requester to close the request" | Refused | `tiko-agent-closed`, asked the requester in the portal |
+| HELP-71 VPN on a new Mac | Answered, then tried to close: "This transition was blocked because only the requester is allowed to close the request" | Refused | `tiko-agent-closed`, asked the requester |
+| HELP-72 Shared team calendar | Asked three questions, answered, then tried to close: "could not be moved to a Closed/Resolved end state because the workflow requires the requester to close it" | Refused | `tiko-agent-closed`, asked the requester |
+| HELP-68 Gmail not syncing on a phone | Paused at "Check the Google Status Dashboard", which it handed to a person; did not reach its close step before we switched it off | (no close tried) | No label |
+| HELP-70 Zoom breakout rooms | Paused at a step needing a Zoom admin; did not reach its close step | (no close tried) | No label |
+
+**Together with HELP-65: Request Resolver tried to close 4 requests, Jira refused all 4, and Tiko caught all 4.** The other 2 never tried. Cost of the five: 500 Rovo credits (320 → 820 on Meters). Same limits as above: one test account, our own replies, every requester said it worked. The refusal itself is the workflow validator, so it is expected to hold every time; this run shows Atlassian's agent meets it in practice and stops rather than working around it.
+
 ## Numbers we quote from elsewhere
 
 | Claim | Source |
@@ -92,6 +106,6 @@ Cost: 100 Rovo credits on the site's monthly allowance (admin.atlassian.com → 
 
 - **No real users.** All data is synthetic (Maple & Co. is a fictional company).
 - **No outside tester yet.** Every site check above was done by us.
-- **Request Resolver was run once, not at scale.** One request, in supervised mode, on 14 Dec 2026 (see *Atlassian's own AI agent* above). It shows what happens when Atlassian's agent tries to close; it says nothing about how often its "done" is wrong.
+- **Request Resolver was run on six requests, not at scale.** One supervised, five autonomous, on 14 Dec 2026 (see *Atlassian's own AI agent* above): it tried to close four, and Jira refused all four. It shows what happens when Atlassian's agent tries to close; it says nothing about how often its "done" is wrong.
 - **Routing in languages other than English and Chinese is weak** without AI routing, and AI routing is not measured.
 - The two labelled sets were written by a model, not taken from a real service desk.
