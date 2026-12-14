@@ -406,6 +406,30 @@ resolver.define('removeSamples', wrap(async () => {
   return { deleted, failed };
 }));
 
+// One click for testers: a bot (Tiko's app account, labelled as a test bot) tries to close an example
+// request, the way an AI agent or automation rule would. With the validator, Jira refuses and leaves a
+// note for the ask queue; without it, the close goes through. Either way Tiko then asks the requester,
+// at once rather than at the next five-minute run.
+const TEST_BOT = 'A test bot (from Tiko settings)';
+resolver.define('botTriesToClose', wrap(async () => {
+  const keys = (await kvs.get('meta:sampleKeys')) || [];
+  const open = [];
+  for (const key of keys) {
+    const t = await store.getTicket(key);
+    if (t && ['dispatched', 'needs_help', 'reopened'].includes(t.stage) && !t.steps) open.push(t);
+  }
+  if (!open.length) throw new F.FlowError('No example request is open right now. Load the examples first (section 6), or wait a few seconds for Tiko to route them.');
+  const t = open.find((x) => /kitchen tap/i.test(x.text || '')) || open[0];
+  const d = deps('app');
+  await store.deleteAsk(t.key);
+  const r = await d.jira.transitionTo(t.key, 'done');
+  const refused = !!(await kvs.get(`ask:${t.key}`));
+  if (r.skipped && !refused) throw new F.FlowError(`The bot found no way to Done on ${t.key}. Try another request, or close it with an automation rule (guide section 6c).`);
+  await store.deleteAsk(t.key);
+  await F.closedInJira(d, t.key, { actorId: await appAccountId(), actorName: TEST_BOT, actorType: 'app', refused });
+  return { key: t.key, summary: t.triage?.summaryEn || t.text, refused };
+}));
+
 resolver.define('runRemindersNow', wrap(async () => F.runReminders(deps('app'), { force: true })));
 resolver.define('letADayPass', wrap(async () => F.letTimePass(deps('app'), { hours: 24 })));
 

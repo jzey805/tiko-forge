@@ -391,6 +391,22 @@ function Settings({ onSaved }) {
           ))}
         </Inline>
         {note('samples')}
+        <Text>Then see what an AI agent or a bot meets when it tries to close a request.</Text>
+        <Inline space="space.100">
+          <Button isDisabled={busy} onClick={async () => {
+            setBusy(true);
+            setMsg({ at: 'bot', working: true, text: 'The bot is trying to close an example request…' });
+            const r = await invoke('botTriesToClose');
+            setBusy(false);
+            setMsg(r.ok
+              ? { at: 'bot', appearance: r.data.refused ? 'success' : 'warning', text: r.data.refused
+                ? `The bot tried to close ${r.data.key} (${r.data.summary}). Jira refused: only the person who asked can close it. Tiko is asking them now. Open ${r.data.key} to see it, then answer in the customer portal.`
+                : `The bot closed ${r.data.key} (${r.data.summary}), because the validator isn't on this workflow yet (step 3). Tiko moved it back and is asking the person who asked. Add the validator and Jira refuses instead.` }
+              : { at: 'bot', appearance: 'error', text: r.error });
+            if (r.ok) onSaved();
+          }}>Let a bot try to close one</Button>
+        </Inline>
+        {note('bot')}
       </Stack>
       <Stack space="space.100">
         <Heading size="small">7. Start over</Heading>
