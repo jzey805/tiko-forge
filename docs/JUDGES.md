@@ -46,7 +46,7 @@ Want to check these numbers before installing? `npm install && npm run demo` run
 ## 4. One request, one confirmation (3 min)
 1. Open **"My payslip is missing last month's overtime"** and click the **Tiko** button under the title to expand the panel. It shows *People / HR · Pay & payslips*, the reason, the confidence and the assignee. The comment to the requester says "Got it — XL-… It's only closed when you say so."
 2. Click **Done**. The stage becomes **Waiting for requester**, and a comment asks "Is it really sorted?". There is no close button for the assignee.
-3. Open the same request in the **customer portal** (*Help center → Requests → My requests*; you created the samples, so you are the requester). The **Is it done?** panel shows progress and two buttons.
+3. Open the same request in the **customer portal** (*Help center → Requests → My requests*; you created the samples, so you are the requester). The **Is it done?** panel shows progress, the request's reference, who did what and when, who has it now and for how long, and two buttons. The portal home (*Help center*) also shows a **Waiting for you** box with every request of yours someone says is done, answerable in place.
 4. Click **No, not yet**, type "still missing 2 hours", then **Send it back**. In Jira the panel shows **Reopened by requester · Attempt 2**.
 5. Click **Done** again, then **Yes, it's sorted** in the portal. The request closes through the project's workflow. Facilities' multi-step case workflow works too.
 6. Or reply in words: on another request click **Done**, then comment in the portal "not yet, the money hasn't arrived" or "好了，谢谢".
@@ -92,7 +92,7 @@ The checks a legal team runs on every contract are written down once: **Apps →
 If the requester closes it themselves (without the validator), that counts as their confirmation.
 
 ## 7. MCP tools (optional)
-The app exposes `raise-request`, `list-requests`, `get-request` and `confirm-request` through the Atlassian Rovo MCP server (`rovo:mcp` module). Any MCP client connected to your site (for example the chat tool employees already use) can raise and confirm requests, with JSM as the system of record. See `skill.md` in the repo.
+The app exposes `raise-request`, `list-requests`, `get-request` and `confirm-request` through the Atlassian Rovo MCP server (`rovo:mcp` module). Any MCP client connected to your site (for example the chat tool employees already use) can raise and confirm requests, with JSM as the system of record. Tools only return requests the person using them can see in Jira. `skill.md` in the repo tells other agents how to work with the close rule, and never around it.
 
 ## What you should see at the end (Overview tab)
 After sections 4 and 5 (5b adds its own): **Marked done 2 · Confirmed by requesters 2 · Sent back by requesters 2**. If you also mark the VPN request done and press **Send reminders now** three times without answering, it becomes **Closed, never confirmed: 1**. That is exactly the gap Tiko makes visible: an assignee-only close would have counted it as done.
