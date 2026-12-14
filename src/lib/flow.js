@@ -451,14 +451,14 @@ export async function requesterStepDone(deps, issueKey, stepId, { actorId, name 
   const ticket = requireTicket(await deps.store.getTicket(issueKey), issueKey);
   const step = findStep(ticket, stepId);
   if (step.owner !== 'requester') throw new FlowError(`"${step.title}" is for ${step.assignee?.displayName || 'the team'} to mark done.`);
-  if (ticket.reporterId && actorId !== ticket.reporterId) throw new FlowError('Only the person who raised this request can mark their own step done.');
+  if (!ticket.reporterId || actorId !== ticket.reporterId) throw new FlowError('Only the person who raised this request can mark their own step done.');
   return markStepDone(deps, issueKey, stepId, { accountId: actorId, name: name || ticket.reporterName });
 }
 
 // The requester confirms one step, or sends it back to that team.
 export async function confirmStep(deps, issueKey, stepId, { actorId, ok, note = '', via = 'portal' }) {
   const ticket = requireTicket(await deps.store.getTicket(issueKey), issueKey);
-  if (ticket.reporterId && actorId !== ticket.reporterId) throw new FlowError('Only the person who raised this request can confirm it.');
+  if (!ticket.reporterId || actorId !== ticket.reporterId) throw new FlowError('Only the person who raised this request can confirm it.');
   if (ticket.signOff === 'lead') throw new FlowError(`${ticket.approver?.displayName || 'The lead'} signs this one off, so there's nothing to confirm step by step.`);
   const step = findStep(ticket, stepId);
   if (step.status !== 'done') throw new FlowError(`"${step.title}" isn't waiting for your confirmation.`);
@@ -517,7 +517,7 @@ export function waitingFor(tickets, accountId) {
 
 export async function requesterAnswer(deps, issueKey, { actorId, fixed, note = '', via = 'portal' }) {
   const ticket = requireTicket(await deps.store.getTicket(issueKey), issueKey);
-  if (ticket.reporterId && actorId !== ticket.reporterId) {
+  if (!ticket.reporterId || actorId !== ticket.reporterId) {
     throw new FlowError('Only the person who raised this request can confirm it.');
   }
   if (ticket.steps) {

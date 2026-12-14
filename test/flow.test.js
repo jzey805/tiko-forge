@@ -592,3 +592,11 @@ test('portal "Waiting for you": only this person\'s requests that wait for their
   assert.equal(w[1].saidDoneBy, 'Sam (IT)');
   assert.deepEqual(F.waitingFor(tickets, null), []);
 });
+
+test('a request with no known requester cannot be confirmed by anyone (fails closed)', async () => {
+  const { deps } = fakeDeps({ issues: { 'XL-9': { summary: 'Printer on floor 3 is jammed', reporterId: null } } });
+  await F.triageIssue(deps, 'XL-9');
+  await F.markFixed(deps, 'XL-9', { name: 'Sam' });
+  await assert.rejects(() => F.requesterAnswer(deps, 'XL-9', { actorId: 'it-1', fixed: true }), /Only the person who raised/);
+  await assert.rejects(() => F.requesterAnswer(deps, 'XL-9', { actorId: undefined, fixed: true }), /Only the person who raised/);
+});
