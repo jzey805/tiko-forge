@@ -37,9 +37,9 @@ export function askRequester({ key, assigneeName, attempt, language }) {
   const l = lang(language);
   const who = assigneeName || (l === 'zh' ? '负责人' : 'The assignee');
   if (l === 'zh') {
-    return `${who}说 ${key} 已经办好了${attempt > 1 ? `（第 ${attempt} 次）` : ''}。\n您看，真的好了吗？\n在服务门户点「好了」或「还没好」，或者直接回复这条消息。\n${SIGN.zh}`;
+    return `${who}说 ${key} 已经办好了${attempt > 1 ? `（第 ${attempt} 次）` : ''}。\n您看，真的好了吗？\n往下滑到本页最下面的「Is it done?」，点「好了」或「还没好」，或者直接回复这条消息。\n${SIGN.zh}`;
   }
-  return `${who} says ${key} is done${attempt > 1 ? ` (attempt ${attempt})` : ''}.\nIs it really sorted?\nTap "Yes, it's sorted" or "No, not yet" on the portal, or just reply to this message.\n${SIGN.en}`;
+  return `${who} says ${key} is done${attempt > 1 ? ` (attempt ${attempt})` : ''}.\nIs it really sorted?\nScroll down to "Is it done?" at the bottom of this page and tap "Yes, it's sorted" or "No, not yet", or just reply to this message.\n${SIGN.en}`;
 }
 
 // Someone closed the request in Jira before the person who asked confirmed it: an AI agent, a bot or
@@ -48,10 +48,10 @@ export function askAfterClose({ key, closerName, kind, language }) {
   const l = lang(language);
   if (l === 'zh') {
     const who = kind === 'agent' ? `「${closerName || '一个应用'}」（应用账号：AI 代理、机器人或自动化规则）` : (closerName || '负责人');
-    return `${who}把 ${key} 标成了已解决。\n真的解决了吗？您确认之前，Tiko 先不关单。\n在服务门户点「好了」或「还没好」，或者直接回复这条消息。\n${SIGN.zh}`;
+    return `${who}把 ${key} 标成了已解决。\n真的解决了吗？您确认之前，Tiko 先不关单。\n往下滑到本页最下面的「Is it done?」，点「好了」或「还没好」，或者直接回复这条消息。\n${SIGN.zh}`;
   }
   const who = kind === 'agent' ? `${closerName || 'An app'} (an app account: an AI agent, a bot or an automation rule)` : (closerName || 'Someone on the team');
-  return `${who} marked ${key} as resolved.\nIs it actually sorted? Tiko won't count it as done until you say so.\nTap "Yes, it's sorted" or "No, not yet" on the portal, or just reply to this message.\n${SIGN.en}`;
+  return `${who} marked ${key} as resolved.\nIs it actually sorted? Tiko won't count it as done until you say so.\nScroll down to "Is it done?" at the bottom of this page and tap "Yes, it's sorted" or "No, not yet", or just reply to this message.\n${SIGN.en}`;
 }
 
 export function internalClosedEarly({ closerName, kind, movedBack, refused = false }) {

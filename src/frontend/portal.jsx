@@ -123,7 +123,7 @@ function App() {
     else setError(res.error);
   };
 
-  if (ticket === undefined && !error) return <Spinner label="Loading" />;
+  if (ticket === undefined && !error) return <Inline space="space.100" alignBlock="center"><Spinner label="Loading" /><Text>Loading Tiko. The first load can take up to 20 seconds.</Text></Inline>;
   if (!ticket) return <Text>Tiko is routing your request. Refresh in a moment to see who has it.</Text>;
   if (ticket.stage === 'not_request') return <Text>This was passed to the service desk.</Text>;
 

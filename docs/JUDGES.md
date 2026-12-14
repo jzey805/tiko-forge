@@ -34,7 +34,7 @@ Jira → **Create space → Service management → General service management** 
 3. **Who handles what:** click **Testing alone? Make me every assignee**. You become the assignee for every team and the service desk lead.
 4. Set **Hours before reminding** to `0` so you can test reminders right away.
 5. Click **Save settings**. Under **Load example requests**, click **All examples**, or load one team's pack.
-6. **Optional, 1 min, makes Jira itself refuse an early close:** Space settings → **Request management → Workflows** → **Edit workflow** on the workflow your requests use → click the transition into **Done** (for example *Mark as done*) → **Rules** → **Validate details** → **+** → pick **Only the requester closes it (Tiko)** → **Add** → **Update workflow**. Section 6c shows what it does. **Testing alone?** You raised the example requests, so if you close one yourself, that is your own yes and it closes. To see Jira refuse, press **Let a bot try to close one** under the example buttons (section 6c).
+6. **Recommended, 1 min, makes Jira itself refuse an early close** (safe on a test site: if you uninstall Tiko later, remove it first, see *Removing it* at the end): Space settings → **Request management → Workflows** → **Edit workflow** on the workflow your requests use → click the transition into **Done** (for example *Mark as done*) → **Rules** → **Validate details** → **+** → pick **Only the requester closes it (Tiko)** → **Add** → **Update workflow**. Section 6c shows what it does. **Testing alone?** You raised the example requests, so if you close one yourself, that is your own yes and it closes. To see Jira refuse, press **Let a bot try to close one** under the example buttons (section 6c).
 
 **You should see** (about 40–60 seconds to create, then a few seconds to route; click **Refresh** on the Requests tab):
 - **18 requests**: IT 3 · People / HR 4 · Finance 3 · Legal 3 · Facilities 5
@@ -44,9 +44,9 @@ Jira → **Create space → Service management → General service management** 
 Want to check these numbers before installing? `npm install && npm run demo` runs the same routing and lifecycle logic in memory and prints this table.
 
 ## 4. One request, one confirmation (3 min)
-1. Open **"My payslip is missing last month's overtime"** and click the **Tiko** button under the title to expand the panel. It shows *People / HR · Pay & payslips*, the reason, how it was routed and the assignee. The comment to the requester says "Got it — XL-… It's only closed when you say so."
+1. Open **"My payslip is missing last month's overtime"** and open Tiko: the **Tiko** section in the right-hand sidebar (below *Automation*), or on some sites a **Tiko** button under the title. It shows *People / HR · Pay & payslips*, the reason, how it was routed and the assignee. The comment to the requester says "Got it — XL-… It's only closed when you say so."
 2. Click **Done**. The stage becomes **Waiting for requester**, and a comment asks "Is it really sorted?". There is no close button for the assignee.
-3. Open the same request in the **customer portal** (*Help center → Requests → My requests*; you created the samples, so you are the requester). The **Is it done?** panel shows progress, the request's reference, who did what and when, who has it now and for how long, and two buttons. The portal home (*Help center*) also shows a **Waiting for you** box with every request of yours someone says is done, answerable in place.
+3. Open the same request in the **customer portal** (*Help center → Requests → My requests*; you created the samples, so you are the requester). Scroll to the bottom, under *Apps*: the **Is it done?** panel (the first load can take up to 20 seconds) shows progress, the request's reference, who did what and when, who has it now and for how long, and two buttons. The portal home (*Help center*) also shows a **Waiting for you** box with every request of yours someone says is done, answerable in place.
 4. Click **No, not yet**, type "still missing 2 hours", then **Send it back**. In Jira the panel shows **Reopened by requester · Attempt 2**.
 5. Click **Done** again, then **Yes, it's sorted** in the portal. The request closes through the project's workflow. Facilities' multi-step case workflow works too.
 6. Or reply in words: on another request click **Done**, then comment in the portal "not yet, the money hasn't arrived" or "好了，谢谢".
@@ -113,7 +113,7 @@ On a site you have used before, the Overview totals also include your earlier re
 - A contract check is a first pass so the legal team doesn't start from zero. It is **not legal advice**; the legal team decides.
 - Rovo starts a contract check when someone presses the button or asks Tiko in chat; it doesn't run by itself when the request arrives.
 - An admin adds the validator to each workflow by hand (step 3.6). Tiko doesn't edit workflows itself, so it doesn't ask for workflow admin permission.
-- **Remove the validator before uninstalling Tiko.** Jira treats a validator from an uninstalled app as failed, so the Done transition would be blocked for everyone.
+- **Before uninstalling Tiko, remove the validator** (about 30 seconds, see *Removing it*). Jira treats a validator from an uninstalled app as failed, so the Done transition would be blocked for everyone.
 - The gate covers requests Tiko tracks: those raised after it was installed, in the project it follows. Requests already open before the install close as they did before.
 - Tiko follows **one service project** per site. A managed service team with a project per customer would need one project for now.
 - The portal shows the requester each step's name and who has it. That suits an internal service desk; for outside customers there is no option yet to hide internal steps and names.
