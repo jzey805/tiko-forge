@@ -69,6 +69,12 @@ What this means:
 | An online retailer shut down its AI email agent after it confirmed a wrong price to one customer (July 2026) | [SmartCompany](https://www.smartcompany.com.au/retail/who-gives-a-crap-suspends-ai-agent-email-error-prices-would-double/), 8 Jul 2026, with the company's statement |
 | On Apache's public Jira, 920 of the 29,917 issues resolved in 2025 (3.1%) were later reopened; of a sample of 227 reopened bugs (248 reopens), 52% were reopened by the person who had resolved them and 29% by the reporter, a median of 3.9 days later | Our own query of issues.apache.org REST, run twice on 12 Dec 2026: `resolved >= 2025-01-01 AND resolved < 2026-01-01` and the same `AND status WAS Reopened`. The sample came from the 331 bugs among them, read with their changelogs. Software projects, not a service desk, so not a service-desk benchmark |
 
+## Privacy in Rovo and MCP
+
+| Claim | Check it | Evidence |
+|---|---|---|
+| **Rovo and MCP only tell you about requests you can see in Jira.** Tiko's storage holds every request's text, so before the agent lists or shows a request, Tiko asks Jira, as the person asking, which requests they can see, and leaves the rest out. If Jira can't be asked, it lists nothing | `src/index.js` `visibleKeys`, `canSee`, used by `list-requests`, `get-request`, redispatch and the contract actions. Found by an independent review on 14 Dec 2026; before that, these actions read Tiko's storage directly | On our dev site (14 Dec 2026), asked Tiko in Rovo as the site admin: the list and HELP-63 came back as before. Not yet checked with a second agent account that can see fewer requests |
+
 ## What is not proven
 
 - **No real users.** All data is synthetic (Maple & Co. is a fictional company).

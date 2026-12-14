@@ -109,6 +109,9 @@ After sections 4 and 5 (5b adds its own): **Marked done 2 · Confirmed by reques
 - Rovo starts a contract check when someone presses the button or asks Tiko in chat; it doesn't run by itself when the request arrives.
 - An admin adds the validator to each workflow by hand (step 3.6). Tiko doesn't edit workflows itself, so it doesn't ask for workflow admin permission.
 - **Remove the validator before uninstalling Tiko.** Jira treats a validator from an uninstalled app as failed, so the Done transition would be blocked for everyone.
+- Tiko follows **one service project** per site. A managed service team with a project per customer would need one project for now.
+- The portal shows the requester each step's name and who has it. That suits an internal service desk; for outside customers there is no option yet to hide internal steps and names.
+- There is no one-click override for the team when a requester keeps saying "not yet". Each "not yet" is recorded with its reason; for work where the team should decide, use a process signed off by a lead.
 - Not for emergencies. Tiko never gives medical or safety advice.
 
 ## Permissions and what Tiko changes on your site

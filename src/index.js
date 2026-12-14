@@ -7,6 +7,7 @@ import { kvs } from '@forge/kvs';
 import { SAMPLE_PACKS, ALL_SAMPLES } from './lib/samples.js';
 import { PLAYBOOKS, TEMPLATES, normalizeProcess } from './lib/playbooks.js';
 import * as C from './lib/contract.js';
+import { trail } from './lib/trail.js';
 
 // ---------------- close gate (workflow validator) ----------------
 
@@ -161,6 +162,7 @@ function publicTicket(t, viewerId) {
     history: t.history,
     text: t.text,
     viewerIsRequester: !!viewerId && viewerId === t.reporterId,
+    trail: trail(t, new Date(), { viewerIsRequester: !!viewerId && viewerId === t.reporterId }),
     playbook: t.playbook || null,
     playbookLabel: t.playbook ? t.playbookLabel || PLAYBOOKS[t.playbook]?.label || 'Process' : null,
     steps: t.steps || null,
@@ -404,6 +406,39 @@ function input(payload, name) {
   return payload?.[name] ?? payload?.inputs?.[name];
 }
 
+// Rovo and MCP calls run as the person asking. Tiko's store holds every request's text, so before it
+// answers it asks Jira, as that person, which requests they can see, and leaves the rest out.
+// If Jira can't be asked, it says nothing rather than everything.
+const H_JSON = { Accept: 'application/json', 'Content-Type': 'application/json' };
+
+async function visibleKeys() {
+  const { projectKey } = (await store.getSettings()) || {};
+  if (!projectKey) return new Set();
+  const keys = new Set();
+  let nextPageToken;
+  for (let page = 0; page < 20; page += 1) {
+    const res = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
+      method: 'POST',
+      headers: H_JSON,
+      body: JSON.stringify({ jql: `project = "${projectKey}"`, fields: ['key'], maxResults: 500, ...(nextPageToken ? { nextPageToken } : {}) }),
+    });
+    if (!res.ok) throw new Error(`Jira said ${res.status}`);
+    const body = await res.json();
+    for (const i of body.issues || []) keys.add(i.key);
+    if (!body.nextPageToken) break;
+    nextPageToken = body.nextPageToken;
+  }
+  return keys;
+}
+
+async function canSee(key) {
+  if (!/^[A-Z][A-Z0-9_]+-\d+$/.test(key)) return false;
+  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${key}?fields=summary`, { headers: { Accept: 'application/json' } });
+  return res.ok;
+}
+
+const NOT_YOURS = (key) => `${key} is not tracked by Tiko, or you can't see it in Jira.`;
+
 function line(t) {
   const tr = (TEAMS[t.triage?.team] || TEAMS.general).label;
   if (t.steps) {
@@ -436,7 +471,13 @@ export async function actionRaiseRequest(payload) {
 
 export async function actionListRequests(payload) {
   const filter = String(input(payload, 'filter') || 'open').toLowerCase();
-  const all = await store.listTickets();
+  let visible;
+  try {
+    visible = await visibleKeys();
+  } catch (e) {
+    return `I couldn't check which requests you can see in Jira (${e.message}), so I won't list any.`;
+  }
+  const all = (await store.listTickets()).filter((t) => visible.has(t.key));
   const pick = {
     open: (t) => F.OPEN_STAGES.includes(t.stage),
     unverified: (t) => ['awaiting_requester', 'closed_unconfirmed'].includes(t.stage),
@@ -459,8 +500,9 @@ export async function actionListRequests(payload) {
 
 export async function actionGetRequest(payload) {
   const key = String(input(payload, 'issueKey') || '').trim().toUpperCase();
-  const t = key && (await store.getTicket(key));
-  if (!t) return `${key || 'That request'} is not tracked by Tiko.`;
+  if (!key) return 'Which request? Give me its key, for example HELP-24.';
+  const t = (await canSee(key)) && (await store.getTicket(key));
+  if (!t) return NOT_YOURS(key);
   const last = t.history.slice(-5).map((h) => `${h.at.slice(0, 16).replace('T', ' ')} ${h.type}${h.note ? ` (${h.note})` : ''}`).join('; ');
   return `${line(t)}. Triage: ${t.triage.reason} History: ${last}`;
 }
@@ -468,6 +510,7 @@ export async function actionGetRequest(payload) {
 export async function actionRedispatch(payload) {
   const key = String(input(payload, 'issueKey') || '').trim().toUpperCase();
   const reason = String(input(payload, 'reason') || '');
+  if (!(await canSee(key))) return NOT_YOURS(key);
   try {
     const t = await F.redispatch(deps('app'), key, { name: 'Rovo agent' }, reason);
     return `Sent ${key} back out (visit ${t.attempts})${t.technician?.displayName ? ` to ${t.technician.displayName}` : ''}.`;
@@ -494,8 +537,8 @@ export async function actionConfirmRequest(payload, context) {
 export async function actionGetContract(payload) {
   const key = String(input(payload, 'issueKey') || '').trim().toUpperCase();
   if (!key) return 'Which request? Give me its key, for example HELP-24.';
-  const ticket = await store.getTicket(key);
-  if (!ticket) return `${key} is not tracked by Tiko.`;
+  const ticket = (await canSee(key)) && (await store.getTicket(key));
+  if (!ticket) return NOT_YOURS(key);
   let c;
   try {
     c = await deps('app').jira.getContractText(key);
@@ -516,6 +559,7 @@ export async function actionSaveContractCheck(payload) {
     const v = input(payload, field);
     if (v) translations[lang] = String(v);
   }
+  if (!(await canSee(key))) return NOT_YOURS(key);
   try {
     const t = await F.saveContractCheck(deps('app'), key, { items: input(payload, 'items'), sourceLanguage: String(input(payload, 'sourceLanguage') || ''), translations });
     const n = C.tally(t.contractCheck.items);

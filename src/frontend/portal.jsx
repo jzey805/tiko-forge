@@ -17,6 +17,12 @@ function steps(ticket) {
   return order.map((k) => ({ id: k, label: labels[k], percentageComplete: reached[k] ? 100 : 0, status: reached[k] ? 'visited' : k === current ? 'current' : 'unvisited' }));
 }
 
+const when = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+const sinceText = (iso) => {
+  const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  return m < 60 ? `${m} min` : m < 2880 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.floor(m / 1440)} days`;
+};
+
 const row = xcss({ padding: 'space.100', borderRadius: 'border.radius.100', backgroundColor: 'color.background.neutral.subtle' });
 const TEAM_TEXT = { it: 'IT', hr: 'People / HR', finance: 'Finance', legal: 'Legal', facilities: 'Facilities', general: 'General' };
 
@@ -38,6 +44,9 @@ function StepRow({ st, lead, canAnswer, busy, onAnswer, onMine }) {
           <Text>{who ? `${st.title} · ${who}` : st.title}</Text>
           {badge}
         </Inline>
+        {st.status === 'confirmed' && st.confirmedAt && <Text>{`${lead ? 'Done' : 'Confirmed'} ${when(st.confirmedAt)}`}</Text>}
+        {st.status === 'done' && st.doneAt && <Text>{`Said done ${when(st.doneAt)}`}</Text>}
+        {st.status === 'open' && st.openedAt && <Text>{`Waiting ${sinceText(st.openedAt)}, since ${when(st.openedAt)}`}</Text>}
         {mine && st.status === 'open' && canAnswer && (
           <Inline space="space.100">
             <Button appearance="primary" isDisabled={busy} onClick={() => onMine(st.id)}>I've done this</Button>
@@ -60,6 +69,33 @@ function StepRow({ st, lead, canAnswer, busy, onAnswer, onMine }) {
         )}
       </Stack>
     </Box>
+  );
+}
+
+// Reference number, who did what and when, and who has it now and for how long.
+function Trail({ trail, limit = 6, showWaiting = true }) {
+  const [all, setAll] = useState(false);
+  if (!trail) return null;
+  const rows = all ? trail.rows : trail.rows.slice(-limit);
+  return (
+    <Stack space="space.075">
+      <Inline space="space.100" alignBlock="center" spread="space-between">
+        <Text weight="bold">{`Reference ${trail.reference}`}</Text>
+        <Text>{`Raised ${when(trail.raisedAt)}`}</Text>
+      </Inline>
+      {showWaiting && trail.waiting.map((w, i) => (
+        <Inline key={`w${i}`} space="space.100" alignBlock="center">
+          <Lozenge appearance="moved">{`waiting ${w.waited}`}</Lozenge>
+          <Text>{`Now with ${w.who}${w.what ? ` · ${w.what}` : ''}`}</Text>
+        </Inline>
+      ))}
+      {rows.map((r, i) => (
+        <Text key={`r${i}`}>{`${when(r.at)} · ${r.who} · ${r.what}`}</Text>
+      ))}
+      {trail.rows.length > limit && (
+        <Button appearance="subtle" onClick={() => setAll(!all)}>{all ? 'Show less' : `Show all ${trail.rows.length}`}</Button>
+      )}
+    </Stack>
   );
 }
 
@@ -108,7 +144,7 @@ function App() {
       <Stack space="space.150">
         {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
         <Heading size="medium">{`${ticket.playbookLabel}: ${confirmed} of ${ticket.steps.length} ${lead ? 'done' : 'confirmed'}`}</Heading>
-        {ticket.stage !== 'verified' && <Text>{`Now with: ${ticket.nowWith || '—'}`}</Text>}
+        <Trail trail={ticket.trail} limit={3} showWaiting={false} />
         <Text>
           {ticket.ordered ? 'Each step is passed to the next person as soon as the one before is done, so you never have to ask where it is. ' : 'Each team says when its step is done. '}
           {lead ? `${ticket.approverName || 'The lead'} signs it off at the end.` : 'You confirm each one. It is only finished when you have confirmed every step.'}
@@ -126,6 +162,7 @@ function App() {
     <Stack space="space.200">
       {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
       <ProgressTracker items={steps(ticket)} label="Request progress" />
+      <Trail trail={ticket.trail} />
       {ticket.attempts > 1 && <Text>Attempt {ticket.attempts} — we sent it back when you told us it wasn't sorted.</Text>}
 
       {ticket.stage === 'awaiting_requester' && ticket.viewerIsRequester && !saying && (
