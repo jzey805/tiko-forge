@@ -4,7 +4,7 @@
 
 AI agents now resolve service requests on their own. Tiko makes **Jira itself refuse to close a request until the person who asked says it's sorted**, whoever pressed Done: a person, an automation rule, a bot or an AI agent. **Agents shouldn't grade their own homework.**
 
-**Install link and a 12-minute testing guide:** [docs/JUDGES.md](docs/JUDGES.md) · **Every claim and its evidence:** [docs/CLAIMS.md](docs/CLAIMS.md) · Forge app for Jira Service Management, Rovo agent and MCP tools · Codegeist 2026, Apps for Business Teams
+**Install link and a 10-minute testing guide:** [docs/JUDGES.md](docs/JUDGES.md) · **Every claim and its evidence:** [docs/CLAIMS.md](docs/CLAIMS.md) · Forge app for Jira Service Management, Rovo agent and MCP tools · Codegeist 2026, Apps for Business Teams
 
 ![Jira refuses an early close](docs/img/jira-refuses-early-close.png)
 *A real Jira site with Tiko's validator on: the close is refused until the person who asked confirms it. The same happens through the REST API, which is how automation rules, bots and AI agents close requests. We checked it with a Jira automation rule: its audit log shows the refusal.*
@@ -22,9 +22,19 @@ AI agents now resolve service requests on their own. Tiko makes **Jira itself re
 - **People close too early too.** On Apache's public Jira, **920 of the 29,917 issues resolved in 2025 (3.1%) were later reopened**; in a sample of 227 reopened bugs, half were reopened by the same person who had closed them, a median of 3.9 days later. (Reproduce it: JQL `resolved >= 2025-01-01 AND resolved < 2026-01-01 AND status WAS Reopened` on issues.apache.org.) An agent closing hundreds a day makes those early closes invisible.
 
 ## What Tiko does
+One rule, from whoever says "done" to the close:
+
+```mermaid
+flowchart LR
+  A["Someone says it's done:<br/>the assignee, a rule, a bot or an AI agent"] --> B{"Jira, with Tiko's validator"}
+  B -- "close refused" --> C["Tiko asks the person who asked,<br/>in the portal"]
+  C -- "Yes, it's sorted" --> D["Closed, confirmed"]
+  C -- "Not yet, with a reason" --> E["Straight back to the team,<br/>attempt 2"]
+  E --> A
+```
+
 1. **Jira refuses the early close.** Tiko ships a workflow validator, *Only the requester closes it*. On the Done transition, Jira refuses to close a request Tiko tracks, in the UI or through the API, until the requester confirms. A refused close still counts as someone saying "done": within five minutes Tiko labels it `tiko-agent-closed` (an app account) or `tiko-closed-early` (a person) and asks the requester. Without the validator, Tiko moves an early close back within seconds, labels it `tiko-agent-closed` (an app account) or `tiko-closed-early` (a person), and asks the requester.
-2. **The person who asked answers in the portal.** On the portal home, a *Waiting for you* box lists every request of theirs that someone says is done, each with **Yes, it's sorted** and **Not yet** right there, no need to open each one; the same buttons are on the request page, with its reference, who did each step and when, and who has it now and for how long. **Yes, it's sorted** closes it. **Not yet** sends it straight back with a reason and counts the attempt. Steps that are theirs show **I've done this**.
-3. **The lead sees whose "done" held up.** The Overview counts closes by AI agents and bots and how many of them the requester confirmed or sent back, closes the requester confirmed, requests sent back, and requests that closed with nobody answering.
+2. **The person who asked answers in the portal.** On the portal home, a *Waiting for you* box lists every request of theirs that someone says is done, each with **Yes, it's sorted** and **Not yet** right there, no need to open each one; the same buttons are on the request page, with its reference, who did each step and when, and who has it now and for how long. **Yes, it's sorted** closes it. **Not yet** sends it straight back with a reason and counts the attempt.3. **The lead sees whose "done" held up.** The Overview counts closes by AI agents and bots and how many of them the requester confirmed or sent back, closes the requester confirmed, requests sent back, and requests that closed with nobody answering.
 
 **Who it's for:** internal service desks (IT, People, Facilities, Finance, Legal), and outsourced or managed service teams whose customers should confirm the work. Most useful to small teams with nobody whose job is chasing.
 
@@ -51,12 +61,8 @@ Tiko doesn't replace Jira's own ways to close a request. It covers the one they 
 
 **Build with context:** the context an AI agent doesn't have is whether the person who asked is actually sorted. Tiko puts that answer into Jira, where the agent, the team and the lead can all see it.
 
-## Also included
-The close rule above is the point. Around it, Tiko also helps get a request to done, so nobody has to chase. These are extras, not the entry:
-- **Hand-offs:** each Done hands the next step to its owner with an @mention; a stuck step nudges its owner, then the service desk lead; **Make it a rush** tells the next person it's coming.
-- **Routing** from one sentence (portal, email or Rovo) to IT, People, Finance, Legal, Facilities or General, by rules that spend no AI credits. Load 18 example requests from Settings.
-- **Processes** a team writes once in a form ("Priya joins on Monday" → five steps for IT, Facilities and People), handed from step to step, with a **rush lane**.
-- **Contract checks** for legal teams: Tiko's Rovo agent reads a .docx contract against the team's own checks, quotes what it relied on and translates it into English and Chinese. The legal team decides; the person who asked still confirms.
+## Also in the box
+The close rule is the entry. So that nobody has to chase on the way to it, Tiko also routes a one-sentence request to the right team by rules (no AI credits), hands multi-step requests from owner to owner with nudges, and runs a legal team's contract checks through its Rovo agent. Each of these ends the same way: the request closes only when the person who asked says yes. They are optional extras in the [testing guide](docs/JUDGES.md#optional-extras-not-needed-to-judge-the-close-rule), with their evidence in [CLAIMS](docs/CLAIMS.md).
 
 ## Questions a service desk will ask
 
@@ -78,11 +84,9 @@ Yes, with a workflow condition. But then nobody else can even press Done, nobody
 ## Background
 - Every service desk has the same gap: a request is closed when the *assignee* says it's done. Nobody asks the person who raised it.
 - Service desk teams have asked Atlassian for this for years: letting the customer accept a resolution before it closes was first asked in 2013 ([JSDCLOUD-53](https://jira.atlassian.com/browse/JSDCLOUD-53)). Atlassian's answer (2016) was portal buttons for workflow transitions, which an admin wires into each workflow by hand. Making the customer give a reason when closing has 532 votes, open since 2017 ([JSDCLOUD-4922](https://jira.atlassian.com/browse/JSDCLOUD-4922)). Tiko works with any workflow as it is, confirms playbooks step by step, and adds one optional validator that makes Jira itself refuse an early close by a person, a bot or an AI agent.
-- Routing uses rules and spends no AI credits. Rovo runs only when someone asks for a contract check.
 
 - Testing guide for judges: [docs/JUDGES.md](docs/JUDGES.md)
 - MCP skill for other agents (how to work with the close rule, never around it): [skill.md](skill.md)
 - Lifecycle logic: `src/lib/flow.js` (pure; 39 of the 69 tests are in `test/flow.test.js`: `npm test`)
-- Check it in one minute without installing: `npm install && npm run demo` runs the 18 examples, a requester saying "not yet", a playbook, an AI agent trying to close a request early, a team's own process handed from step to step with a stuck step nudged and then made a rush, and routing on 200 labelled requests the rules were not written from
-- Routing on requests it has never seen: 69 of 100 to the right team, 16 to the desk for a person, 15 to the wrong team ([docs/CLAIMS.md](docs/CLAIMS.md), `node tools/routing.mjs --misses`)
+- Check it in one minute without installing: `npm install && npm run demo` runs an AI agent trying to close a request early, a requester saying "not yet" and then "yes", and the extras, in memory
 - Data is stored only in Forge KVS and Jira (Runs on Atlassian). All demo data is synthetic (Maple & Co. is a fictional company).
