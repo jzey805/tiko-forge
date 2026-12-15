@@ -440,7 +440,7 @@ resolver.define('botTriesToClose', wrap(async () => {
   await store.deleteAsk(t.key);
   const r = await d.jira.transitionTo(t.key, 'done');
   const refused = !!(await kvs.get(`ask:${t.key}`));
-  if (r.skipped && !refused) throw new F.FlowError(`The bot found no way to Done on ${t.key}. Try another request, or close it with an automation rule (guide section 6c).`);
+  if (r.skipped && !refused) throw new F.FlowError(`The bot found no way to Done on ${t.key}. Try another request, or close it with an automation rule (guide section 4).`);
   await store.deleteAsk(t.key);
   await F.closedInJira(d, t.key, { actorId: await appAccountId(), actorName: TEST_BOT, actorType: 'app', refused });
   return { key: t.key, summary: t.triage?.summaryEn || t.text, refused };

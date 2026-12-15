@@ -422,7 +422,7 @@ function Settings({ onSaved }) {
         <Text>On: the request's summary and description go to a model hosted by Atlassian through Forge LLM, inside Atlassian. Off: nothing is sent to any model.</Text>
         <SectionMessage appearance="information" title="Make Jira itself refuse an early close (recommended)">
           <Text>Tiko ships a workflow validator, "Only the requester closes it (Tiko)". Add it to the transitions into Done or Resolved in this project's workflow (Space settings → Request management → Workflows → edit → the transition → Rules → Validate details). Then nobody can close a request Tiko tracks, not a person, an automation rule or an AI agent, until the requester confirms. Without it, Tiko moves an early close back and asks the requester.</Text>
-          <Text>Testing alone? You raised the example requests, so if you close one yourself, that counts as your own yes and it closes. To see Jira refuse, let an automation rule close one (guide section 6c), or use another account.</Text>
+          <Text>Testing alone? You raised the example requests, so if you close one yourself, that counts as your own yes and it closes. To see Jira refuse, press Let a bot try to close one below (guide section 4).</Text>
         </SectionMessage>
       </Stack>
       <Stack space="space.100">
