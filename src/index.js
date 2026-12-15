@@ -38,17 +38,23 @@ export async function onAskQueue() {
   const asks = await store.listAsks();
   if (asks.length) console.log(`ask queue: ${asks.map((a) => a.key).join(', ')}`);
   const started = Date.now();
-  for (const { key, actorId } of asks) {
+  for (const { key, ...ask } of asks) {
+    const { actorId } = ask;
     if (Date.now() - started > 15000) break; // Forge stops a function at 25 s: leave the rest for the next run
     try {
       if (!actorId || actorId !== me) {
         const r = await F.closedInJira(deps('app'), key, { actorId, ...(await whoIs(actorId)), refused: true });
         if (r?.ignored) console.log(`ask queue: ${key} ${r.ignored}`);
       }
+      await store.deleteAsk(key);
     } catch (e) {
-      console.error('ask queue', key, e?.message);
+      // Keep the ask so the next run tries again (a passing Jira error must not lose the requester's question),
+      // but give up after a few runs so one broken request can't block the queue.
+      const retry = F.askAfterFailure(ask);
+      console.error('ask queue', key, retry ? `try ${retry.tries}, will retry` : 'giving up', e?.message);
+      if (retry) await store.addAsk(key, retry);
+      else await store.deleteAsk(key);
     }
-    await store.deleteAsk(key);
   }
 }
 
@@ -573,7 +579,9 @@ export async function actionConfirmRequest(payload, context) {
   const key = String(input(payload, 'issueKey') || '').trim().toUpperCase();
   const fixed = String(input(payload, 'fixed')).toLowerCase() === 'true' || input(payload, 'fixed') === true;
   const note = String(input(payload, 'note') || '');
-  const actorId = payload?.context?.accountId || context?.principal?.accountId || context?.accountId;
+  // Who is confirming comes only from the platform's identity for this call, never from the action's inputs,
+  // so no caller (an agent, an MCP client) can name someone else as the confirmer.
+  const actorId = F.callerAccountId(context);
   try {
     const t = await F.requesterAnswer(deps('app'), key, { actorId, fixed, note, via: 'rovo' });
     return fixed ? `Thanks — ${key} is confirmed fixed and closed.` : `Got it — ${key} is reopened and sent back out (visit ${t.attempts}).`;

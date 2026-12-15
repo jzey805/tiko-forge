@@ -768,3 +768,15 @@ export function metrics(tickets, { now = null, stepHours = 24, rushHours = 4 } =
     byTeam,
   };
 }
+
+// The account behind a Rovo action or MCP tool call, as the Forge platform reports it (the person using the agent).
+// Never read from the action's inputs, so no caller can name someone else as the confirmer.
+export function callerAccountId(context) {
+  return context?.principal?.accountId || null;
+}
+
+// A queued ask whose Jira call failed: keep it for the next run, up to `max` tries, then drop it (null).
+export function askAfterFailure(ask, max = 5) {
+  const tries = (ask?.tries || 0) + 1;
+  return tries >= max ? null : { ...ask, tries };
+}

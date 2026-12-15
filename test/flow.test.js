@@ -600,3 +600,30 @@ test('a request with no known requester cannot be confirmed by anyone (fails clo
   await assert.rejects(() => F.requesterAnswer(deps, 'XL-9', { actorId: 'it-1', fixed: true }), /Only the person who raised/);
   await assert.rejects(() => F.requesterAnswer(deps, 'XL-9', { actorId: undefined, fixed: true }), /Only the person who raised/);
 });
+
+test('Rovo/MCP confirm: the confirmer is the platform identity, never a name passed in the inputs', async () => {
+  // A caller that puts the requester's id in the action inputs gets nothing: only context.principal counts.
+  assert.equal(F.callerAccountId({ principal: { accountId: 'emp-1' } }), 'emp-1');
+  assert.equal(F.callerAccountId({ accountId: 'emp-1' }), null);
+  assert.equal(F.callerAccountId(undefined), null);
+
+  const { deps } = fakeDeps({ issues: { 'XL-40': { summary: "My payslip is missing last month's overtime" } } });
+  await F.triageIssue(deps, 'XL-40');
+  await F.markFixed(deps, 'XL-40', { name: 'Ana' });
+  // no platform identity (null) cannot confirm, so a missing principal fails closed
+  await assert.rejects(() => F.requesterAnswer(deps, 'XL-40', { actorId: F.callerAccountId({}), fixed: true }), /Only the person who raised/);
+  // an agent running as the assignee cannot confirm either
+  await assert.rejects(() => F.requesterAnswer(deps, 'XL-40', { actorId: F.callerAccountId({ principal: { accountId: 'hr-1' } }), fixed: true }), /Only the person who raised/);
+  const t = await F.requesterAnswer(deps, 'XL-40', { actorId: F.callerAccountId({ principal: { accountId: 'emp-1' } }), fixed: true, via: 'rovo' });
+  assert.equal(t.stage, 'verified');
+});
+
+test('ask queue: a failed Jira call keeps the ask for the next run, then gives up after 5 tries', () => {
+  let ask = { actorId: 'bot-1', at: '2026-12-15T00:00:00Z' };
+  for (let i = 1; i <= 4; i++) {
+    ask = F.askAfterFailure(ask);
+    assert.equal(ask.tries, i);
+    assert.equal(ask.actorId, 'bot-1');
+  }
+  assert.equal(F.askAfterFailure(ask), null);
+});
