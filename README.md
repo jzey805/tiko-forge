@@ -51,6 +51,8 @@ Tiko doesn't replace Jira's own ways to close a request. It covers the one they 
 | A satisfaction survey once a request is resolved | It asks after the close; "not fixed" reopens nothing | It asks before the close; *Not yet* sends it straight back |
 | A workflow condition that lets only the reporter make a transition | The team can't mark it done at all, and nobody asks the customer | The team or an agent says done, the person who asked is asked, and the close opens only for their yes |
 
+**Elsewhere, AI checks AI.** Zendesk, announcing "verified resolutions" at Relate 2026, describes it this way: the agent "first confirms that it has resolved the interaction, and then a dedicated evaluation model checks its homework" ([diginomica](https://diginomica.com/zendesk-relate-2026-zendesk-prepares-outcome-based-future-built-verified-resolutions), 19 May 2026; Zendesk's own blog adds rule checks and some manual review). None of these sources says the customer confirms. Tiko asks the person who asked instead: in the research above, no AI judge set-up beat AUROC 0.65 at telling a false "done" from a real one.
+
 **Build with context:** the context an AI agent doesn't have is whether the person who asked is actually sorted. Tiko puts that answer into Jira, where the agent, the team and the lead can all see it.
 
 ## Also in the box
