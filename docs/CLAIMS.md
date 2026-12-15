@@ -105,7 +105,7 @@ Same site, same day, Request Resolver switched to **autonomous** for the *Emaile
 ## What is not proven
 
 - **No real users.** All data is synthetic (Maple & Co. is a fictional company).
-- **No outside tester yet.** Every site check above was done by us.
+- **One outside tester, not many.** On 14 Dec 2026 another Codegeist entrant installed Tiko on their own JSM test site and ran the judges' path end to end: no bugs, three places where they got stuck, all three fixed the same day (2.17.0). Their notes are public on the [developer community](https://community.developer.atlassian.com/t/104767/2). Every other site check above was done by us.
 - **Request Resolver was run on six requests, not at scale.** One supervised, five autonomous, on 14 Dec 2026 (see *Atlassian's own AI agent* above): it tried to close four, and Jira refused all four. It shows what happens when Atlassian's agent tries to close; it says nothing about how often its "done" is wrong.
 - **Routing in languages other than English and Chinese is weak** without AI routing, and AI routing is not measured.
 - The two labelled sets were written by a model, not taken from a real service desk.
