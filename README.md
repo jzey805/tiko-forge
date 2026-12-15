@@ -22,19 +22,11 @@ AI agents now resolve service requests on their own. Tiko makes **Jira itself re
 - **People close too early too.** On Apache's public Jira, **920 of the 29,917 issues resolved in 2025 (3.1%) were later reopened**; in a sample of 227 reopened bugs, half were reopened by the same person who had closed them, a median of 3.9 days later. (Reproduce it: JQL `resolved >= 2025-01-01 AND resolved < 2026-01-01 AND status WAS Reopened` on issues.apache.org.) An agent closing hundreds a day makes those early closes invisible.
 
 ## What Tiko does
-One rule, from whoever says "done" to the close:
-
-```mermaid
-flowchart LR
-  A["Someone says it's done:<br/>the assignee, a rule, a bot or an AI agent"] --> B{"Jira, with Tiko's validator"}
-  B -- "close refused" --> C["Tiko asks the person who asked,<br/>in the portal"]
-  C -- "Yes, it's sorted" --> D["Closed, confirmed"]
-  C -- "Not yet, with a reason" --> E["Straight back to the team,<br/>attempt 2"]
-  E --> A
-```
+**One rule:** someone says it's done (the assignee, a rule, a bot or an AI agent) → **Jira refuses the close** → Tiko asks the person who asked → **Yes, it's sorted** closes it · **Not yet** sends it straight back to the team, attempt 2.
 
 1. **Jira refuses the early close.** Tiko ships a workflow validator, *Only the requester closes it*. On the Done transition, Jira refuses to close a request Tiko tracks, in the UI or through the API, until the requester confirms. A refused close still counts as someone saying "done": within five minutes Tiko labels it `tiko-agent-closed` (an app account) or `tiko-closed-early` (a person) and asks the requester. Without the validator, Tiko moves an early close back within seconds, labels it `tiko-agent-closed` (an app account) or `tiko-closed-early` (a person), and asks the requester.
-2. **The person who asked answers in the portal.** On the portal home, a *Waiting for you* box lists every request of theirs that someone says is done, each with **Yes, it's sorted** and **Not yet** right there, no need to open each one; the same buttons are on the request page, with its reference, who did each step and when, and who has it now and for how long. **Yes, it's sorted** closes it. **Not yet** sends it straight back with a reason and counts the attempt.3. **The lead sees whose "done" held up.** The Overview counts closes by AI agents and bots and how many of them the requester confirmed or sent back, closes the requester confirmed, requests sent back, and requests that closed with nobody answering.
+2. **The person who asked answers in the portal.** On the portal home, a *Waiting for you* box lists every request of theirs that someone says is done, each with **Yes, it's sorted** and **Not yet** right there, no need to open each one; the same buttons are on the request page, with its reference, who did each step and when, and who has it now and for how long. **Yes, it's sorted** closes it. **Not yet** sends it straight back with a reason and counts the attempt.
+3. **The lead sees whose "done" held up.** The Overview counts closes by AI agents and bots and how many of them the requester confirmed or sent back, closes the requester confirmed, requests sent back, and requests that closed with nobody answering.
 
 **Who it's for:** internal service desks (IT, People, Facilities, Finance, Legal), and outsourced or managed service teams whose customers should confirm the work. Most useful to small teams with nobody whose job is chasing.
 
