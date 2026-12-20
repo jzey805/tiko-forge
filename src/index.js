@@ -199,6 +199,14 @@ async function portalLink(key) {
 resolver.define('getTicket', wrap(async (req) => {
   const key = issueKeyFrom(req);
   const t = publicTicket(await store.getTicket(key), req.context.accountId);
+  if (t && !t.technician?.displayName) {
+    // Tiko had nobody for this team when the request came in, but someone may be assigned in Jira since:
+    // show that person, so the panel and Jira don't disagree about who has it.
+    try {
+      const issue = await deps('app').jira.getIssue(key);
+      if (issue.assigneeId) t.technician = { accountId: issue.assigneeId, displayName: issue.assigneeName || 'Assignee', fromJira: true };
+    } catch { /* keep "not assigned" */ }
+  }
   if (t && t.stage === 'awaiting_requester') t.portalUrl = await portalLink(key);
   return t;
 }));
@@ -207,7 +215,7 @@ resolver.define('triageNow', wrap(async (req) => publicTicket(await F.triageIssu
 
 resolver.define('markFixed', wrap(async (req) => {
   const name = await displayName(req.context.accountId);
-  return publicTicket(await F.markFixed(deps('app'), issueKeyFrom(req), { name }), req.context.accountId);
+  return publicTicket(await F.markFixed(deps('app'), issueKeyFrom(req), { name, accountId: req.context.accountId }), req.context.accountId);
 }));
 
 resolver.define('setRush', wrap(async (req) => {

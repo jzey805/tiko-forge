@@ -177,8 +177,8 @@ export function requesterStepReminder({ key, step, language }) {
 }
 
 // Internal: a step has waited longer than the team said it should.
-export function stepWaiting({ step, hours, escalated = false, rush = false }) {
-  return `${rush ? 'Rush: ' : ''}"${step.title}" has been waiting ${hours}h. It's with you: press Done in the Tiko panel when it's finished, or "I need help".${escalated ? ' The service desk lead has been told too.' : ''}`;
+export function stepWaiting({ step, hours, escalated = false, rush = false, last = false }) {
+  return `${rush ? 'Rush: ' : ''}"${step.title}" has been waiting ${hours}h. It's with you: press Done in the Tiko panel when it's finished, or "I need help".${escalated ? ' The service desk lead has been told too.' : ''}${last ? " This is Tiko's last reminder about it: it stays on the lead's Stuck now list." : ''}`;
 }
 
 export function stepReopened({ key, step, language }) {

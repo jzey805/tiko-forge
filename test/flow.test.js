@@ -454,6 +454,30 @@ test('a step that waits too long: its owner is nudged, then the lead; the dashbo
   assert.equal(after.stuck.length, 0, 'the next step just started, so nothing is stuck');
 });
 
+test('a stuck step is nudged twice at most, then Tiko stops; it stays on the Stuck now list', async () => {
+  const { deps, log, settings, advance } = fakeDeps({ issues: { 'XL-56': { summary: 'Pitch for the Acme autumn campaign' } } });
+  settings.playbooks = [normalizeProcess({ ...TEMPLATES.campaign, steps: TEMPLATES.campaign.steps.slice(1, 3), lead: { accountId: 'boss' } }, { teams: TEAM_KEYS, people: { boss: 'Rae' } })];
+  await F.triageIssue(deps, 'XL-56');
+  const nudges = () => log.filter((l) => l[0] === 'mention' && /has been waiting/.test(l[3]));
+  for (let day = 0; day < 10; day++) { advance(25); await F.runReminders(deps); }
+  assert.equal(nudges().length, 2, 'two nudges in ten days, not ten');
+  assert.match(nudges()[1][3], /last reminder/);
+  assert.doesNotMatch(nudges()[0][3], /last reminder/);
+  assert.deepEqual((await F.runReminders(deps, { force: true })).nudgedSteps, [], 'not even when forced');
+  const m = F.metrics(await deps.store.listTickets(), { now: deps.now(), stepHours: 24 });
+  assert.deepEqual(m.stuck.map((x) => [x.key, x.nudges]), [['XL-56', 2]]);
+});
+
+test('no assignee picked for the team: whoever presses Done becomes the assignee, and the history names them', async () => {
+  const { deps, settings } = fakeDeps({ issues: { 'XL-57': { summary: "My payslip is missing last month's overtime" } } });
+  settings.technicians = {};
+  let t = await F.triageIssue(deps, 'XL-57');
+  assert.equal(t.technician, null);
+  t = await F.markFixed(deps, 'XL-57', { name: 'Kyungjoo', accountId: 'kj-1' });
+  assert.deepEqual(t.technician, { accountId: 'kj-1', displayName: 'Kyungjoo' });
+  assert.equal(t.history.at(-1).by, 'Kyungjoo');
+});
+
 test('writing a process: plain-English errors for what is missing', () => {
   const ok = { label: 'Client campaign', match: 'campaign, pitch', steps: [{ title: 'Ideas', owner: 'team', team: 'general' }] };
   assert.equal(normalizeProcess(ok, { teams: TEAM_KEYS }).key, 'c-client-campaign');

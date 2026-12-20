@@ -42,6 +42,7 @@ export const DEFAULT_SETTINGS = {
   maxReminders: 2,
   stepHours: 24, // how long a step can wait before Tiko nudges whoever has it
   rushHours: 4, // the same for a rush: an urgent request, or one someone made a rush
+  maxStepNudges: 2, // then Tiko stops: the step stays on the lead's "Stuck now" list instead of filling inboxes
   playbooks: [], // the team's own processes (Settings)
   contractChecks: null, // null = the built-in checks in contract.js
   translateTo: null, // null = English and Chinese
@@ -230,6 +231,7 @@ export async function markFixed(deps, issueKey, actor = {}) {
   ticket.fixedAt = deps.now().toISOString();
   ticket.lastNudgeAt = ticket.fixedAt;
   ticket.remindersSent = 0;
+  if (!ticket.technician && actor.accountId) ticket.technician = { accountId: actor.accountId, displayName: actor.name || 'Assignee' };
   ticket.history.push(event(deps, 'technician_fixed', actor.name || 'assignee'));
   await moveTo(deps, issueKey, 'waiting');
   await safe(() =>
@@ -617,7 +619,8 @@ export async function setTechnicianForTicket(deps, issueKey, tech, actor = {}) {
 }
 
 // Scheduled. A step that has waited too long: its owner is nudged (and, the second time, the service desk
-// lead too), so nobody has to chase it in chat. A requester who hasn't answered: reminded, and after
+// lead too), so nobody has to chase it in chat. After maxStepNudges Tiko stops nudging that step; it
+// stays on the lead's "Stuck now" list. A requester who hasn't answered: reminded, and after
 // maxReminders the request closes as "not confirmed".
 export async function runReminders(deps, { force = false } = {}) {
   const settings = await settingsOf(deps);
@@ -626,6 +629,7 @@ export async function runReminders(deps, { force = false } = {}) {
   const waitMs = Math.max(0, Number(settings.reminderHours) || 24) * 3600 * 1000;
   const normalMs = Math.max(1, Number(settings.stepHours) || 24) * 3600 * 1000;
   const rushMs = Math.max(1, Number(settings.rushHours) || 4) * 3600 * 1000;
+  const maxNudges = Math.max(1, Number(settings.maxStepNudges ?? DEFAULT_SETTINGS.maxStepNudges) || DEFAULT_SETTINGS.maxStepNudges);
   const done = { reminded: [], closed: [], nudgedSteps: [] };
   for (const t of tickets) {
     if (t.steps && OPEN_STAGES.includes(t.stage)) {
@@ -637,13 +641,14 @@ export async function runReminders(deps, { force = false } = {}) {
         const opened = new Date(st.openedAt || t.createdAt).getTime();
         const since = new Date(st.nudgedAt || st.openedAt || t.createdAt).getTime();
         if (!force && now - since < stepMs) continue;
+        if ((st.nudges || 0) >= maxNudges) continue;
         st.nudges = (st.nudges || 0) + 1;
         st.nudgedAt = deps.now().toISOString();
         const hours = Math.max(0, Math.round((now - opened) / 3600000));
         const escalate = st.nudges >= 2 && settings.managerAccountId;
         t.history.push(event(deps, 'step_nudged', 'tiko', `${st.title} · waiting ${hours}h${escalate ? ' · lead told' : ''}`));
         if (st.owner === 'requester') await safe(() => deps.jira.publicComment(t.key, M.requesterStepReminder({ key: t.key, step: st, language: t.triage.language })));
-        else await notify(deps, t.key, M.stepWaiting({ step: st, hours, escalated: !!escalate, rush }), [st.assignee?.accountId, escalate ? settings.managerAccountId : null]);
+        else await notify(deps, t.key, M.stepWaiting({ step: st, hours, escalated: !!escalate, rush, last: st.nudges >= maxNudges }), [st.assignee?.accountId, escalate ? settings.managerAccountId : null]);
         done.nudgedSteps.push(`${t.key}: ${st.title}`);
         touched = true;
       }

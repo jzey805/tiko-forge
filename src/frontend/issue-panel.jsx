@@ -156,7 +156,7 @@ function App() {
           <Text>Team: {ticket.teamLabel} · {ticket.playbookLabel ? `Playbook: ${ticket.playbookLabel}` : ticket.category} · Location: {t.location || 'not given'} · Language: {t.language}</Text>
           <Text>Why: {t.reason}</Text>
           <Text>{t.source === 'llm' ? `Routed by Forge LLM · confidence ${Math.round((t.confidence || 0) * 100)}%` : 'Routed by Tiko rules (Forge LLM is off in Settings)'}</Text>
-          <Text>Assignee: {ticket.technician?.displayName || 'not assigned — set one in Tiko settings'}</Text>
+          <Text>Assignee: {ticket.technician?.displayName ? `${ticket.technician.displayName}${ticket.technician.fromJira ? ' (assigned in Jira)' : ''}` : 'nobody yet — assign it in Jira, or pick one per team in Tiko settings'}</Text>
         </Stack>
       </Box>
 
@@ -208,7 +208,7 @@ function App() {
         <List type="unordered">
           {(ticket.history || []).slice(-8).map((h, i) => (
             <ListItem key={`${h.at}-${i}`}>
-              <Text>{when(h.at)} · {EVENT_TEXT[h.type] || h.type}{h.note && h.type !== 'reported' ? ` — ${h.note}` : ''}</Text>
+              <Text>{when(h.at)} · {h.type === 'technician_fixed' && h.by && h.by !== 'assignee' ? `${h.by} said done` : EVENT_TEXT[h.type] || h.type}{h.note && h.type !== 'reported' ? ` — ${h.note}` : ''}</Text>
             </ListItem>
           ))}
         </List>

@@ -401,9 +401,9 @@ function Settings({ onSaved }) {
         </Inline>
         {note('assign')}
         {setup.teams.map((tr) => (
-          <UserPicker key={`${tr.value}-${pickerKey}`} name={`tech-${tr.value}`} label={tr.label} defaultValue={form.technicians[tr.value]} onChange={(u) => setForm({ ...form, technicians: { ...form.technicians, [tr.value]: u?.id || null } })} />
+          <UserPicker key={`${tr.value}-${pickerKey}`} name={`tech-${tr.value}`} label={tr.label} defaultValue={form.technicians[tr.value]} onChange={(u) => setForm((f) => ({ ...f, technicians: { ...f.technicians, [tr.value]: u?.id || null } }))} />
         ))}
-        <UserPicker key={`manager-${pickerKey}`} name="manager" label="Service desk lead (gets help requests and anything that is not a request)" defaultValue={form.managerAccountId || undefined} onChange={(u) => setForm({ ...form, managerAccountId: u?.id || null })} />
+        <UserPicker key={`manager-${pickerKey}`} name="manager" label="Service desk lead (gets help requests and anything that is not a request)" defaultValue={form.managerAccountId || undefined} onChange={(u) => setForm((f) => ({ ...f, managerAccountId: u?.id || null }))} />
       </Stack>
       <Stack space="space.100">
         <Heading size="small">3. Reminders</Heading>

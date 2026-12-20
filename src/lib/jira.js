@@ -57,6 +57,7 @@ export function makeJiraClient(requestJira, { sleep = (ms) => new Promise((r) =>
         reporterId: f.reporter?.accountId || null,
         reporterName: f.reporter?.displayName || null,
         assigneeId: f.assignee?.accountId || null,
+        assigneeName: f.assignee?.displayName || null,
         projectKey: f.project?.key || null,
         status: f.status?.name || null,
       };
