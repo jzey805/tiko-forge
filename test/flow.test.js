@@ -5,7 +5,7 @@ import * as F from '../src/lib/flow.js';
 import { SAMPLE_PACKS } from '../src/lib/samples.js';
 import { TEMPLATES, normalizeProcess } from '../src/lib/playbooks.js';
 
-function fakeDeps({ llm = null, issues = {} } = {}) {
+function fakeDeps({ llm = null, issues = {}, settings: extra = {} } = {}) {
   const tickets = new Map();
   const settings = {
     technicians: {
@@ -17,6 +17,7 @@ function fakeDeps({ llm = null, issues = {} } = {}) {
     managerAccountId: 'lead',
     reminderHours: 24,
     maxReminders: 2,
+    ...extra,
   };
   let clock = new Date('2026-12-11T09:00:00Z');
   const log = [];
@@ -172,6 +173,26 @@ test('requester reply as a comment closes or reopens; own comments are ignored',
   const r = await F.handleComment(deps, 'XL-3', { authorId: 'emp-1', text: '还是不行，没画面' });
   assert.equal(r.verdict, 'not_fixed');
   assert.equal((await deps.store.getTicket('XL-3')).stage, 'reopened');
+});
+
+test('Send reminders now never closes a request early, however often it is pressed', async () => {
+  const { deps, advance } = fakeDeps({ issues: { 'XL-4': { summary: 'Please reimburse my taxi receipts' } } });
+  await F.triageIssue(deps, 'XL-4');
+  await F.markFixed(deps, 'XL-4');
+  for (let i = 0; i < 5; i++) assert.deepEqual((await F.runReminders(deps, { force: true })).closed, []);
+  const t = await deps.store.getTicket('XL-4');
+  assert.equal(t.stage, 'awaiting_requester');
+  assert.equal(t.remindersSent, 2);
+  advance(25);
+  assert.deepEqual((await F.runReminders(deps, { force: true })).closed, ['XL-4'], 'a full wait after the last reminder');
+});
+
+test('Send reminders now closes without waiting only when an admin set the wait to 0', async () => {
+  const { deps } = fakeDeps({ issues: { 'XL-4': { summary: 'Please reimburse my taxi receipts' } }, settings: { reminderHours: 0 } });
+  await F.triageIssue(deps, 'XL-4');
+  await F.markFixed(deps, 'XL-4');
+  for (let i = 0; i < 2; i++) await F.runReminders(deps, { force: true });
+  assert.deepEqual((await F.runReminders(deps, { force: true })).closed, ['XL-4']);
 });
 
 test('reminders then closed-unconfirmed, and a late "not yet" reopens it', async () => {

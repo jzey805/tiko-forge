@@ -27,7 +27,6 @@ const deps = {
     assign: async () => {},
     addLabels: async () => {},
     transitionTo: async () => ({}),
-    setCloseGate: async (key, allowed) => (gates[key] = allowed),
     mentionNote: async (key, text, ids) => said.push(`${key}|  @${ids.map((id) => names[id] || id).join(', @')}  ${text.split('\n')[0]}`),
   },
   store: {
@@ -35,6 +34,8 @@ const deps = {
     saveTicket: async (t) => tickets.set(t.key, structuredClone(t)),
     listTickets: async () => [...tickets.values()].map((t) => structuredClone(t)),
     getSettings: async () => settings,
+    getGate: async (k) => gates[k] || null,
+    setGate: async (k, v) => { gates[k] = v; },
   },
   llmChat: null, // rules only, the default on a fresh install
   now: () => clock,
@@ -83,7 +84,10 @@ for (const id of ['badge', 'desk', 'payroll']) await F.confirmStep(deps, sop, id
 // 4. One request marked done that the requester never answers: two reminders, then closed unconfirmed.
 const vpn = keyOf["VPN won't connect and I have a client call at 9 tomorrow"];
 await F.markFixed(deps, vpn, { name: people.it });
-for (let i = 0; i < 3; i += 1) await F.runReminders(deps, { force: true });
+for (let i = 0; i < 3; i += 1) {
+  clock = new Date(clock.getTime() + 25 * 3600000); // a day between reminders: Tiko never closes early
+  await F.runReminders(deps);
+}
 
 const m = F.metrics(await deps.store.listTickets());
 console.log('\nOverview after the guide steps:');
@@ -99,7 +103,7 @@ console.log(`\nIf the assignee could close requests themselves, ${m.technicianSa
 
 // 5. An AI agent says a request is resolved and tries to close it through the Jira API.
 const locked = keyOf['Locked out of my account after the password reset'];
-const allowed = gates[locked] !== false; // the validator: issue.properties['tiko-close']?.allowed != false
+const allowed = F.closeAllowed(await deps.store.getTicket(locked), await deps.store.getGate(locked), clock, 'agent-1'); // what the validator asks (closeGate in src/index.js)
 console.log(`An AI agent tries to close ${locked} ("Locked out of my account…") before the requester has said anything:`);
 console.log(`  with Tiko's workflow validator on: ${allowed ? 'closed' : 'Jira refuses: "Only the person who asked can close this request."'}`);
 console.log('    (the validator\'s check, run here in memory; seen on a real Jira site on 11 Dec 2026, see docs/CLAIMS.md)');

@@ -1,5 +1,5 @@
 import Resolver from '@forge/resolver';
-import api, { route } from '@forge/api';
+import api, { route, NeedsAuthenticationError } from '@forge/api';
 import * as F from './lib/flow.js';
 import { deps, store, appAccountId, adfToText } from './lib/forge-deps.js';
 import { TEAMS } from './lib/classify.js';
@@ -8,6 +8,7 @@ import { SAMPLE_PACKS, ALL_SAMPLES } from './lib/samples.js';
 import { PLAYBOOKS, TEMPLATES, normalizeProcess } from './lib/playbooks.js';
 import * as C from './lib/contract.js';
 import { trail } from './lib/trail.js';
+import { visibleAmong, isAdmin } from './lib/access.js';
 
 // ---------------- close gate (workflow validator) ----------------
 
@@ -119,9 +120,36 @@ export async function onSchedule() {
 
 const resolver = new Resolver();
 
+// The request a panel is open on. It comes from the platform's context for the page, never from what the
+// page sends, so nobody can ask about a request Jira didn't let them open.
 function issueKeyFrom(req) {
   const ext = req.context?.extension || {};
-  return req.payload?.key || ext.issue?.key || ext.request?.key || null;
+  return ext.issue?.key || ext.request?.key || null;
+}
+
+// The team's buttons live on the Jira issue. The same request open in the customer portal can't press them.
+function teamKeyFrom(req) {
+  const key = req.context?.extension?.issue?.key;
+  if (!key) throw new F.FlowError('Only the team can do this, from the request in Jira.');
+  return key;
+}
+
+// Jira, called as the person using the page (see lib/access.js).
+const JSON_IN_OUT = { Accept: 'application/json', 'Content-Type': 'application/json' };
+function askJiraAsUser(what, a) {
+  if (what === 'bulkfetch') return api.asUser().requestJira(route`/rest/api/3/issue/bulkfetch`, { method: 'POST', headers: JSON_IN_OUT, body: JSON.stringify(a) });
+  const H = { headers: { Accept: 'application/json' } };
+  return a.projectKey
+    ? api.asUser().requestJira(route`/rest/api/3/mypermissions?projectKey=${a.projectKey}&permissions=${a.permission}`, H)
+    : api.asUser().requestJira(route`/rest/api/3/mypermissions?permissions=${a.permission}`, H);
+}
+
+// Settings, examples, reminders and resets are for a Jira admin or an admin of the service project.
+async function requireAdmin(alsoProject) {
+  const { projectKey } = (await store.getSettings()) || {};
+  if (!(await isAdmin(askJiraAsUser, [projectKey, alsoProject]))) {
+    throw new F.FlowError('Only a Jira admin or an admin of the service project can do this.');
+  }
 }
 
 async function displayName(accountId) {
@@ -136,6 +164,7 @@ function wrap(fn) {
     try {
       return { ok: true, data: await fn(req) };
     } catch (e) {
+      if (e instanceof NeedsAuthenticationError) throw e; // lets Jira show its "Allow access" prompt
       return { ok: false, error: e instanceof F.FlowError ? e.message : `Something went wrong: ${e?.message || e}` };
     }
   };
@@ -211,21 +240,21 @@ resolver.define('getTicket', wrap(async (req) => {
   return t;
 }));
 
-resolver.define('triageNow', wrap(async (req) => publicTicket(await F.triageIssue(deps('app'), issueKeyFrom(req), { force: !!req.payload?.force }), req.context.accountId)));
+resolver.define('triageNow', wrap(async (req) => publicTicket(await F.triageIssue(deps('app'), teamKeyFrom(req), { force: !!req.payload?.force }), req.context.accountId)));
 
 resolver.define('markFixed', wrap(async (req) => {
   const name = await displayName(req.context.accountId);
-  return publicTicket(await F.markFixed(deps('app'), issueKeyFrom(req), { name, accountId: req.context.accountId }), req.context.accountId);
+  return publicTicket(await F.markFixed(deps('app'), teamKeyFrom(req), { name, accountId: req.context.accountId }), req.context.accountId);
 }));
 
 resolver.define('setRush', wrap(async (req) => {
   const name = await displayName(req.context.accountId);
-  return publicTicket(await F.setRush(deps('app'), issueKeyFrom(req), { on: req.payload?.on !== false, name }), req.context.accountId);
+  return publicTicket(await F.setRush(deps('app'), teamKeyFrom(req), { on: req.payload?.on !== false, name }), req.context.accountId);
 }));
 
 resolver.define('markStepDone', wrap(async (req) => {
   const name = await displayName(req.context.accountId);
-  return publicTicket(await F.markStepDone(deps('app'), issueKeyFrom(req), req.payload?.stepId, { name, accountId: req.context.accountId }), req.context.accountId);
+  return publicTicket(await F.markStepDone(deps('app'), teamKeyFrom(req), req.payload?.stepId, { name, accountId: req.context.accountId }), req.context.accountId);
 }));
 
 // The person who asked finishes a step that is theirs, from the portal.
@@ -241,11 +270,13 @@ resolver.define('confirmStep', wrap(async (req) => {
 
 resolver.define('needHelp', wrap(async (req) => {
   const name = await displayName(req.context.accountId);
-  return publicTicket(await F.needHelp(deps('app'), issueKeyFrom(req), { name }, req.payload?.note || ''), req.context.accountId);
+  return publicTicket(await F.needHelp(deps('app'), teamKeyFrom(req), { name }, req.payload?.note || ''), req.context.accountId);
 }));
 
+// The portal home lists several requests, so it names the one being answered. That is safe: requesterAnswer
+// accepts an answer only from the person who asked.
 resolver.define('requesterAnswer', wrap(async (req) => {
-  const t = await F.requesterAnswer(deps('app'), issueKeyFrom(req), { actorId: req.context.accountId, fixed: !!req.payload?.fixed, note: req.payload?.note || '', via: 'portal' });
+  const t = await F.requesterAnswer(deps('app'), req.payload?.key || issueKeyFrom(req), { actorId: req.context.accountId, fixed: !!req.payload?.fixed, note: req.payload?.note || '', via: 'portal' });
   return publicTicket(t, req.context.accountId);
 }));
 
@@ -254,11 +285,14 @@ resolver.define('getWaiting', wrap(async (req) => F.waitingFor(await store.listT
 
 resolver.define('redispatch', wrap(async (req) => {
   const name = await displayName(req.context.accountId);
-  return publicTicket(await F.redispatch(deps('app'), issueKeyFrom(req), { name }, req.payload?.reason || ''), req.context.accountId);
+  return publicTicket(await F.redispatch(deps('app'), teamKeyFrom(req), { name }, req.payload?.reason || ''), req.context.accountId);
 }));
 
 resolver.define('getDashboard', wrap(async () => {
-  const tickets = await store.listTickets();
+  const all = await store.listTickets();
+  // Only requests this person can open in Jira, in the counts as well as the list.
+  const [visible, admin] = await Promise.all([visibleAmong(askJiraAsUser, all.map((t) => t.key)), store.getSettings().then((x) => isAdmin(askJiraAsUser, [x?.projectKey]))]);
+  const tickets = all.filter((t) => visible.has(t.key));
   tickets.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   const settings = { ...F.DEFAULT_SETTINGS, ...((await store.getSettings()) || {}) };
   // The front page's "Try Tiko in four steps" list: each step is ticked from what really happened.
@@ -271,10 +305,13 @@ resolver.define('getDashboard', wrap(async () => {
     bot: byAgent[0] ? { key: byAgent[0].key, refused: !!byAgent[0].closedEarly.refused } : null,
     answered: answered ? { key: answered.key, yes: answered.stage === 'verified' && !answered.closedEarly.sentBack } : null,
   };
-  return { metrics: F.metrics(tickets, { now: new Date(), stepHours: settings.stepHours, rushHours: settings.rushHours }), tickets: tickets.slice(0, 200).map((t) => publicTicket(t)), settings, firstSteps };
+  return { metrics: F.metrics(tickets, { now: new Date(), stepHours: settings.stepHours, rushHours: settings.rushHours }), tickets: tickets.slice(0, 200).map((t) => publicTicket(t)), settings, firstSteps, admin };
 }));
 
 resolver.define('getSetup', wrap(async () => {
+  // A project admin setting Tiko up for the first time has no project saved yet, so reading is open to them;
+  // saving checks the project they picked.
+  if ((await store.getSettings())?.projectKey) await requireAdmin();
   const settings = { ...F.DEFAULT_SETTINGS, ...((await store.getSettings()) || {}) };
   const res = await api.asUser().requestJira(route`/rest/servicedeskapi/servicedesk?limit=50`, { headers: { Accept: 'application/json' } });
   const desks = res.ok ? ((await res.json()).values || []).map((d) => ({ id: d.id, projectKey: d.projectKey, name: d.projectName })) : [];
@@ -283,6 +320,7 @@ resolver.define('getSetup', wrap(async () => {
 
 // A team writes down its own process once (Settings). Same name replaces the old one.
 resolver.define('saveProcess', wrap(async (req) => {
+  await requireAdmin();
   const p = req.payload || {};
   const current = { ...F.DEFAULT_SETTINGS, ...((await store.getSettings()) || {}) };
   const ids = [p.lead?.accountId || p.leadId, ...(p.steps || []).map((x) => x.person?.accountId || x.personId)].filter(Boolean);
@@ -302,6 +340,7 @@ resolver.define('saveProcess', wrap(async (req) => {
 }));
 
 resolver.define('deleteProcess', wrap(async (req) => {
+  await requireAdmin();
   const current = { ...F.DEFAULT_SETTINGS, ...((await store.getSettings()) || {}) };
   const next = { ...current, playbooks: (current.playbooks || []).filter((x) => x.key !== req.payload?.key) };
   await store.saveSettings(next);
@@ -310,6 +349,7 @@ resolver.define('deleteProcess', wrap(async (req) => {
 
 resolver.define('saveSettings', wrap(async (req) => {
   const p = req.payload || {};
+  await requireAdmin(p.projectKey);
   const current = { ...F.DEFAULT_SETTINGS, ...((await store.getSettings()) || {}) };
   const technicians = {};
   for (const [team, accountId] of Object.entries(p.technicians || {})) {
@@ -377,6 +417,7 @@ async function createRequest(desk, type, summary, description) {
 
 // One click for single-person test sites (judges): you are every technician and the manager.
 resolver.define('assignAllToMe', wrap(async (req) => {
+  await requireAdmin();
   const current = { ...F.DEFAULT_SETTINGS, ...((await store.getSettings()) || {}) };
   const me = { accountId: req.context.accountId, displayName: (await displayName(req.context.accountId)) || 'Assignee' };
   const technicians = Object.fromEntries(Object.keys(TEAMS).map((t) => [t, me]));
@@ -387,6 +428,7 @@ resolver.define('assignAllToMe', wrap(async (req) => {
 
 // One click for judges: fill the chosen service project with synthetic employee requests (by department).
 resolver.define('createSamples', wrap(async (req) => {
+  await requireAdmin();
   const settings = (await store.getSettings()) || {};
   if (!settings.projectKey) throw new F.FlowError('Pick your service project in Settings first.');
   const packs = (req.payload?.packs || []).filter((k) => SAMPLE_PACKS[k]);
@@ -409,6 +451,7 @@ resolver.define('createSamples', wrap(async (req) => {
 
 // Start over: forget every tracked request (Jira issues stay as they are). Handy before a demo.
 resolver.define('clearTracked', wrap(async () => {
+  await requireAdmin();
   const all = await store.listTickets();
   for (const t of all) await store.deleteTicket(t.key);
   return { cleared: all.length };
@@ -417,6 +460,7 @@ resolver.define('clearTracked', wrap(async () => {
 // Undo the example packs: delete the Jira requests Tiko created as examples, and forget them.
 // Only keys Tiko itself recorded when loading examples are touched.
 resolver.define('removeSamples', wrap(async () => {
+  await requireAdmin();
   const keys = (await kvs.get('meta:sampleKeys')) || [];
   let deleted = 0;
   const failed = [];
@@ -436,6 +480,7 @@ resolver.define('removeSamples', wrap(async () => {
 // at once rather than at the next five-minute run.
 const TEST_BOT = 'A test bot (from Tiko settings)';
 resolver.define('botTriesToClose', wrap(async () => {
+  await requireAdmin();
   const keys = (await kvs.get('meta:sampleKeys')) || [];
   const open = [];
   for (const key of keys) {
@@ -454,12 +499,18 @@ resolver.define('botTriesToClose', wrap(async () => {
   return { key: t.key, summary: t.triage?.summaryEn || t.text, refused };
 }));
 
-resolver.define('runRemindersNow', wrap(async () => F.runReminders(deps('app'), { force: true })));
-resolver.define('letADayPass', wrap(async () => F.letTimePass(deps('app'), { hours: 24 })));
+resolver.define('runRemindersNow', wrap(async () => {
+  await requireAdmin();
+  return F.runReminders(deps('app'), { force: true });
+}));
+resolver.define('letADayPass', wrap(async () => {
+  await requireAdmin();
+  return F.letTimePass(deps('app'), { hours: 24 });
+}));
 
 resolver.define('reviewContract', wrap(async (req) => {
   const name = await displayName(req.context.accountId);
-  return publicTicket(await F.reviewContractCheck(deps('app'), issueKeyFrom(req), { name }, req.payload?.agree !== false, req.payload?.note || ''), req.context.accountId);
+  return publicTicket(await F.reviewContractCheck(deps('app'), teamKeyFrom(req), { name }, req.payload?.agree !== false, req.payload?.note || ''), req.context.accountId);
 }));
 
 export const ui = resolver.getDefinitions();

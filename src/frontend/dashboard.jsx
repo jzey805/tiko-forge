@@ -55,10 +55,10 @@ function ExamplesTable() {
   return <DynamicTable head={head} rows={rows} />;
 }
 
-function FirstSteps({ steps, reload, siteUrl }) {
+function FirstSteps({ steps, admin, reload, siteUrl }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
-  if (!steps) return null;
+  if (!steps || !admin) return null; // its buttons are for admins
   const done = [steps.setUp, steps.examples, !!steps.bot, !!steps.answered];
   const count = done.filter(Boolean).length;
   const run = async (name, payload, ok) => {
@@ -115,7 +115,7 @@ function Overview({ data, reload, siteUrl }) {
   if (!m.reported) {
     return (
       <Stack space="space.200">
-        <FirstSteps steps={data.firstSteps} reload={reload} siteUrl={siteUrl} />
+        <FirstSteps steps={data.firstSteps} admin={data.admin} reload={reload} siteUrl={siteUrl} />
         <EmptyState
           header="No requests yet"
           description="Say it once, in one sentence. Tiko routes it to the right team, and it's only closed when the person who asked says it's done. Choose your service project in Settings, then load an example pack."
@@ -134,7 +134,7 @@ function Overview({ data, reload, siteUrl }) {
   const teamData = Object.entries(m.byTeam || {}).map(([team, v]) => ({ team, requests: v.total }));
   return (
     <Stack space="space.300">
-      <FirstSteps steps={data.firstSteps} reload={reload} siteUrl={siteUrl} />
+      <FirstSteps steps={data.firstSteps} admin={data.admin} reload={reload} siteUrl={siteUrl} />
       <SectionMessage appearance={m.stuck?.length ? 'warning' : 'information'} title={'Nobody had to ask "where is it?"'}>
         <Text>
           {`Tiko passed ${m.handoffs || 0} steps to the next person the moment the one before was done. `}
@@ -175,7 +175,7 @@ function Overview({ data, reload, siteUrl }) {
           </Box>
         )}
       </Stack>
-      <Inline space="space.100" alignBlock="center">
+      {data.admin && <Inline space="space.100" alignBlock="center">
         <Button isDisabled={busy} onClick={async () => { setBusy(true); const r = await invoke('runRemindersNow'); setBusy(false); setMsg(r.ok ? `Nudged ${r.data.nudgedSteps?.length || 0} waiting steps · reminded ${r.data.reminded.length} requesters · closed unconfirmed: ${r.data.closed.length}` : r.error); reload(); }}>
           Send reminders now
         </Button>
@@ -183,7 +183,7 @@ function Overview({ data, reload, siteUrl }) {
           Demo: let a day pass
         </Button>
         {msg && <Text>{msg}</Text>}
-      </Inline>
+      </Inline>}
     </Stack>
   );
 }

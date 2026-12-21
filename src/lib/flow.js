@@ -621,7 +621,9 @@ export async function setTechnicianForTicket(deps, issueKey, tech, actor = {}) {
 // Scheduled. A step that has waited too long: its owner is nudged (and, the second time, the service desk
 // lead too), so nobody has to chase it in chat. After maxStepNudges Tiko stops nudging that step; it
 // stays on the lead's "Stuck now" list. A requester who hasn't answered: reminded, and after
-// maxReminders the request closes as "not confirmed".
+// maxReminders the request closes as "not confirmed". `force` (Send reminders now) sends a reminder without
+// waiting, but never closes a request early: the requester always gets the full wait to answer, unless an
+// admin set the wait to 0 hours to try it out.
 export async function runReminders(deps, { force = false } = {}) {
   const settings = await settingsOf(deps);
   const tickets = await deps.store.listTickets();
@@ -630,6 +632,7 @@ export async function runReminders(deps, { force = false } = {}) {
   const normalMs = Math.max(1, Number(settings.stepHours) || 24) * 3600 * 1000;
   const rushMs = Math.max(1, Number(settings.rushHours) || 4) * 3600 * 1000;
   const maxNudges = Math.max(1, Number(settings.maxStepNudges ?? DEFAULT_SETTINGS.maxStepNudges) || DEFAULT_SETTINGS.maxStepNudges);
+  const noWait = settings.reminderHours === 0;
   const done = { reminded: [], closed: [], nudgedSteps: [] };
   for (const t of tickets) {
     if (t.steps && OPEN_STAGES.includes(t.stage)) {
@@ -665,6 +668,7 @@ export async function runReminders(deps, { force = false } = {}) {
       await safe(() => deps.jira.publicComment(t.key, M.reminder({ key: t.key, language: t.triage.language })));
       done.reminded.push(t.key);
     } else {
+      if (now - last < waitMs && !noWait) continue; // only a forced run gets here early
       t.stage = 'closed_unconfirmed';
       t.closedAt = deps.now().toISOString();
       t.history.push(event(deps, 'closed_unconfirmed', 'tiko'));

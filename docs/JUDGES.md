@@ -63,7 +63,7 @@ If the requester closes it themselves (without the validator), that counts as th
 6. Or reply in words: on another request click **Done**, then comment in the portal "not yet, the money hasn't arrived" or "好了，谢谢".
 
 ## 6. What the lead sees, and the Rovo agent (2 min)
-- **Apps → Tiko → Overview** shows "Teams marked N requests done. Requesters confirmed M." It also shows requests sent back, requests waiting for requesters, requests closed without confirmation, the done-first-time rate, and requests by team. **Send reminders now** sends reminders; after the set number, an unanswered request closes as "Closed, never confirmed", counted apart.
+- **Apps → Tiko → Overview** shows "Teams marked N requests done. Requesters confirmed M." It also shows requests sent back, requests waiting for requesters, requests closed without confirmation, the done-first-time rate, and requests by team. **Send reminders now** sends reminders without waiting; it never closes a request early. After the set number of reminders and one more full wait, an unanswered request closes as "Closed, never confirmed", counted apart. (With the wait at `0` from step 3.4, that happens on the third press.) Only a Jira admin or an admin of the service project sees these buttons, and everyone sees only the requests they can open in Jira.
 - **Examples** tab: what people can ask, team by team.
 - **Rovo chat → Agents → Tiko** (needs Rovo). Try:
   - `My VPN won't connect and I have a client call at 9 tomorrow`. This raises and routes a new request.
@@ -107,7 +107,7 @@ After the 10-minute path, on the **Requests** tab (click **Refresh**):
 - *Kitchen tap on level 2 is leaking*: **Waiting for requester**, labelled `tiko-agent-closed`. The Overview counts it under **Closed by AI agents and bots**. In the portal it shows who tried to close it and that Jira refused.
 - *My payslip is missing last month's overtime*: **Confirmed by requester**, attempt 2.
 
-On a site you have used before, the Overview totals also include your earlier requests. If you also mark the VPN request done and press **Send reminders now** three times without answering, it becomes **Closed, never confirmed**. That is the gap Tiko makes visible: an assignee-only close would have counted it as done.
+On a site you have used before, the Overview totals also include your earlier requests. If you also mark the VPN request done and press **Send reminders now** three times without answering (with **Hours before reminding** at `0`, step 3.4), it becomes **Closed, never confirmed**. That is the gap Tiko makes visible: an assignee-only close would have counted it as done.
 
 ## Known limits, stated plainly
 - Routing uses built-in keyword rules unless an admin turns on Forge LLM in Settings. On 100 requests the rules had never seen, 69 went to the right team, 16 to **General** for a person and 15 to the wrong team; requests in languages other than English and Chinese often land in General ([CLAIMS.md](CLAIMS.md)). Reassign in Jira, or turn on Forge LLM.
