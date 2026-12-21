@@ -4,6 +4,10 @@
 
 AI agents now resolve service requests on their own. Tiko makes **Jira itself refuse to close a request until the person who asked says it's sorted**, whoever pressed Done: a person, an automation rule, a bot or an AI agent. **Agents shouldn't grade their own homework.**
 
+**▶ Watch the demo (2:42):** [youtu.be/Rm-QwrROOPA](https://youtu.be/Rm-QwrROOPA)
+
+**If the requester never answers, nothing piles up.** Tiko reminds them once a day, twice by default, then closes the request itself and marks it **Closed, not confirmed**, counted apart from the ones a person confirmed.
+
 **Install link and a 10-minute testing guide:** [docs/JUDGES.md](docs/JUDGES.md) · **Every claim and its evidence:** [docs/CLAIMS.md](docs/CLAIMS.md) · Forge app for Jira Service Management, Rovo agent and MCP tools · Codegeist 2026, Apps for Business Teams
 
 ![Jira refuses an early close](docs/img/jira-refuses-early-close.png)

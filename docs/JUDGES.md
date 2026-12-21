@@ -2,6 +2,10 @@
 
 **The point:** an AI agent can say it's done; only the person who asked can close it. With Tiko's validator on, Jira itself refuses to close a request Tiko tracks, whoever presses Done (a person, an automation rule, a bot or an AI agent), until the requester answers **Yes, it's sorted** in the portal. **Not yet** sends it straight back. Between asking and closing, each step goes to whoever's turn it is, so nobody has to chase.
 
+**▶ Watch it first (2:42):** [youtu.be/Rm-QwrROOPA](https://youtu.be/Rm-QwrROOPA)
+
+**If the requester never answers:** Tiko reminds them once a day, twice by default (both are in Settings), then closes the request itself as **Closed, not confirmed**, counted apart from confirmed ones. Nothing piles up.
+
 **The 10-minute path, sections 1 to 6 in order:** 1 Install → 3 Set up (**include 3.6, the validator**) → **4** a bot tries to close a request and Jira refuses (1 min) → **5** the requester says "not yet", then "yes" (3 min) → **6** what the lead sees (2 min). Skip section 2 if you already have a service project (it adds 2 minutes). Sections 7–10 are optional extras and add about 15 minutes.
 
 **Or follow it inside the app:** Apps → Tiko → **Overview** shows *Try Tiko in four steps*, with the buttons for steps 2 and 3, and ticks each step off as it really happens.
