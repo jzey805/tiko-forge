@@ -67,6 +67,7 @@ If the requester closes it themselves (without the validator), that counts as th
 6. Or reply in words: on another request click **Done**, then comment in the portal "not yet, the money hasn't arrived" or "好了，谢谢".
 
 ## 6. What the lead sees, and the Rovo agent (2 min)
+- **AI report card** (Apps → Tiko → Overview): one row for each AI agent, bot or rule that said "done". After section 4 there is a row for *A test bot (from Tiko settings)*: said done 1, no answers yet. Answer that request in the portal, press **Refresh**, and the row shows whether its "done" held up. Only answers from the person who asked count; silence is never a yes, and people are not graded.
 - **Apps → Tiko → Overview** shows "Teams marked N requests done. Requesters confirmed M." It also shows requests sent back, requests waiting for requesters, requests closed without confirmation, the done-first-time rate, and requests by team. **Send reminders now** sends reminders without waiting; it never closes a request early. After the set number of reminders and one more full wait, an unanswered request closes as "Closed, never confirmed", counted apart. (With the wait at `0` from step 3.4, that happens on the third press.) Only a Jira admin or an admin of the service project sees these buttons, and everyone sees only the requests they can open in Jira.
 - **Examples** tab: what people can ask, team by team.
 - **Rovo chat → Agents → Tiko** (needs Rovo). Try:

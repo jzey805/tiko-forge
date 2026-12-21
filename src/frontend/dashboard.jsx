@@ -6,6 +6,7 @@ import ForgeReconciler, {
 import { invoke } from '@forge/bridge';
 import { UrgencyLozenge, StageLozenge, when } from './shared.jsx';
 import { confirmedSub } from './confirmed.js';
+import { heldUp, notAnswered } from '../lib/scorecard.js';
 
 const tile = xcss({ padding: 'space.200', borderRadius: 'border.radius.200', backgroundColor: 'color.background.neutral.subtle' });
 const stepBox = xcss({ padding: 'space.150', borderRadius: 'border.radius.100', borderColor: 'color.border', borderWidth: 'border.width', borderStyle: 'solid' });
@@ -47,6 +48,30 @@ function StuckTable({ stuck, siteUrl }) {
     ],
   }));
   return <DynamicTable head={head} rows={rows} />;
+}
+
+// Whose "done" held up: each AI agent, bot or rule, graded by the people who asked.
+function ReportCard({ rows }) {
+  const head = { cells: ['AI agent, bot or rule', 'Said done', 'Jira refused', 'Requester said yes', 'Sent back', 'No answer', 'Held up'].map((c) => ({ key: c, content: c })) };
+  const body = rows.map((r) => ({
+    key: `rc-${r.name}`,
+    cells: [
+      { key: 'n', content: r.name },
+      { key: 'd', content: String(r.saidDone) },
+      { key: 'j', content: String(r.refused) },
+      { key: 'y', content: String(r.confirmed) },
+      { key: 'b', content: String(r.sentBack) },
+      { key: 'w', content: notAnswered(r) },
+      { key: 'h', content: <Lozenge appearance={!(r.confirmed + r.sentBack) ? 'default' : r.sentBack ? 'moved' : 'success'}>{heldUp(r)}</Lozenge> },
+    ],
+  }));
+  return (
+    <Stack space="space.100">
+      <Heading size="small">AI report card: whose "done" held up?</Heading>
+      <Text>Graded by the people who asked, not by another AI. Silence never counts as a yes.</Text>
+      <DynamicTable head={head} rows={body} />
+    </Stack>
+  );
 }
 
 function ExamplesTable() {
@@ -143,9 +168,10 @@ function Overview({ data, reload, siteUrl }) {
         <Text>
           {m.technicianSaidFixed} requests were marked done, by teams or bots, and requesters confirmed {m.doneThenConfirmed ?? m.confirmedByRequester} of them.
           {m.reopened ? ` ${m.reopened} came back after a "done".` : ''}
-          {m.agentClosed ? ` AI agents and bots closed ${m.agentClosed}: the people who asked confirmed ${m.agentConfirmed} and sent ${m.agentSentBack} back.` : ''}
+          {m.agentClosed ? ` AI agents and bots said "done" ${m.agentClosed} ${m.agentClosed === 1 ? 'time' : 'times'}: the people who asked confirmed ${m.agentConfirmed} and sent ${m.agentSentBack} back.` : ''}
         </Text>
       </SectionMessage>
+      {m.reportCard?.length > 0 && <ReportCard rows={m.reportCard} />}
       <Inline space="space.200" shouldWrap>
         <Stat label="Passed on, nobody asked" value={m.handoffs || 0} sub="steps handed to the next person" strong />
         <Stat label="Stuck now" value={m.stuck?.length || 0} sub={`waiting over ${data.settings?.stepHours || 24}h`} />

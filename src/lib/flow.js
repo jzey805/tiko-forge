@@ -5,6 +5,7 @@ import { classify, interpretReply } from './classify.js';
 import * as M from './messages.js';
 import { playbooksOf, matchPlaybook, buildSteps } from './playbooks.js';
 import * as C from './contract.js';
+import { reportCard } from './scorecard.js';
 
 export const STAGES = {
   dispatched: 'Dispatched',
@@ -739,7 +740,7 @@ export function metrics(tickets, { now = null, stepHours = 24, rushHours = 4 } =
     byTeam[k].total += 1;
     if (t.attempts > 1) byTeam[k].reopened += 1;
   }
-  const byAgent = requests.filter((t) => t.closedEarly?.kind === 'agent');
+  const card = reportCard(requests);
   // Hand-offs Tiko made: each one is a "your turn" nobody had to send in chat.
   const handoffs = requests.reduce((n, t) => n + t.history.filter((h) => h.type === 'handed_off').length, 0);
   const stuck = [];
@@ -758,9 +759,11 @@ export function metrics(tickets, { now = null, stepHours = 24, rushHours = 4 } =
   return {
     handoffs,
     stuck,
-    agentClosed: byAgent.length,
-    agentConfirmed: byAgent.filter((t) => t.stage === 'verified' && !t.closedEarly.sentBack).length,
-    agentSentBack: byAgent.filter((t) => t.closedEarly.sentBack).length,
+    // Every "done" an app account said, so these always match the report card's rows.
+    agentClosed: card.total.saidDone,
+    agentConfirmed: card.total.confirmed,
+    agentSentBack: card.total.sentBack,
+    reportCard: card.rows,
     closedEarly: requests.filter((t) => t.closedEarly).length,
     reported: requests.length,
     open: open.length,
